@@ -13,6 +13,7 @@
   its bundle (quota); use the GitHub Pages mirror.
 -->
 <style>
+*{box-sizing:border-box}
 body{background:#f3ecd9;color:#2e3b2a;margin:0;
  font-family:Georgia,'Times New Roman',serif}
 header{background:#a3b18a;color:#23402e;padding:14px 20px}
@@ -47,8 +48,15 @@ button{background:#5b7f4e;color:#fffaf0;border:0;
  border-radius:6px;padding:6px 14px;cursor:pointer;
  font-family:inherit}
 button:disabled{background:#b8a67e;cursor:default}
-@media(max-width:800px){#cols{flex-direction:column}
- #tree{flex:none;width:auto}}
+@media(max-width:900px){
+ main{padding:10px}
+ #cols{flex-direction:column}
+ #tree,.panel{flex:none;width:100%}
+ #tree{max-height:none}
+ #tree li{display:inline-block;margin-right:12px}
+ pre{font-size:.7rem;max-height:52vh}
+ header{padding:10px 14px}
+}
 </style>
 </head>
 <body>
