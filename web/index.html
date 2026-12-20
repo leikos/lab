@@ -135,5 +135,15 @@ document.lastModified;
 setInterval(function(){
 document.location=document.location;},31000);
 </script>
+<script>
+/* GitHub Pages mirror: links are written for the nyx layout
+   (repository/lab/web/...). On github.io the same files sit
+   beside this page, so strip that prefix. No-op on nyx. */
+if(location.hostname.endsWith('github.io')){
+  document.querySelectorAll('a[href^="repository/lab/web/"]').forEach(function(a){
+    a.setAttribute('href',a.getAttribute('href').slice(19));
+  });
+}
+</script>
 </body>
 </html>
