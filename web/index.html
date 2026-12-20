@@ -1,6 +1,9 @@
-<HTML>
-<HEAD>
-<TITLE>Yvan Garcia's Home Page</TITLE>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yvan Garcia's Home Page</title>
 <!--
   Directory setup (2026-12-20):
   The site root index.html is a symlink to
@@ -12,168 +15,125 @@
   so the whole site content lives in the repo.
   Edit this file in the repository, not at the
   site root.
+  Redesign draft: earth/plant palette inspired by
+  Punto Semilla Verde; pure HTML + inline CSS,
+  no images, fonts, or libraries, to stay small
+  under the nyx quota.
 -->
-</HEAD>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3ecd9;color:#2e3b2a;
+font-family:Georgia,"Times New Roman",serif}
+header{background:#23402e;color:#f3ecd9;
+padding:28px 20px 22px;text-align:center;
+border-bottom:6px solid #b5651d}
+h1{margin:0 0 8px;font-size:2rem;font-weight:normal}
+#clock{color:#cfe0c3;font-style:italic}
+main{max-width:1100px;margin:0 auto;padding:20px}
+.intro{text-align:center;font-style:italic}
+.grid{display:grid;gap:16px;
+grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.card{background:#fffaf0;border:1px solid #d8c9a3;
+border-top:5px solid #5b7f4e;border-radius:10px;
+padding:14px 18px}
+.card:nth-child(2){border-top-color:#b5651d}
+.card:nth-child(3){border-top-color:#8a9a5b}
+.card:nth-child(4){border-top-color:#23402e}
+h2{margin:2px 0 10px;font-size:1.15rem;color:#23402e}
+ul{margin:0;padding-left:18px;line-height:1.65}
+a{color:#7a3f14;text-decoration:none}
+a:hover{text-decoration:underline;color:#23402e}
+footer{max-width:1100px;margin:0 auto;
+padding:0 20px 24px;font-size:.9rem}
+.disclaimer{border-top:1px solid #b8a67e;
+border-bottom:1px solid #b8a67e;padding:10px 0;
+text-align:center}
+</style>
+</head>
+<body>
+<header>
+<h1>Yvan Garcia's Home Page</h1>
+<div id="clock"></div>
+</header>
+<main>
+<p class="intro">Welcome to my home page.
+Here are some preferred sites:</p>
+<div class="grid">
 
-<!--BODY BGCOLOR=#FfFfC0-->
-<BODY BGCOLOR=#F0F0Ff
- background="repository/lab/web/images/ba0.jpg"
- style="font-family: vrinda, urw palladio l,browallia new,agency fb;">
-<!--BODY BGCOLOR=#FdFaA0 style="font-family: bodoni mt condensed;"-->
-<!--BODY BGCOLOR=#edfAa0 style="font-family: arial narrow;"-->
-<!--BODY BGCOLOR=#edfAa0 style="font-family: french script mt;"-->
-<!--BODY BGCOLOR=#EFEFD7 style="font-family: comic sans ms;"-->
-<!--BODY BGCOLOR=#EFEFD7 style="font-family: papyrus;"-->
-<!--BODY BGCOLOR=#EFEFD7 style="font-family: Copperplate Gothic Bold;"-->
+<section class="card">
+<h2>Social Link</h2>
+<ul>
+<li><b><a href="repository/lab/web/pamela_apolo.htm">Pamela Virginia - Apolo Gregorio</a></b></li>
+<li><a href="http://www.netzero.net/">NetZero</a></li>
+<li><a href="http://www.mariaempanada.com/">Empanada Argentina</a></li>
+<li><a href="http://www.mix100.com/">Radio (Denver)</a></li>
+<li><a href="http://radiostationworld.com/Locations/Venezuela/Webcasters.asp">Radio (Venezuela) - long</a></li>
+<li><a href="http://www.q.com/centurylinkinstaller">Quantum Fiber</a></li>
+<li><a href="http://xkcd.com">Ha ha ha!</a></li>
+</ul>
+</section>
 
-<span
- style="color: rgb(0, 153, 0);font-family: vrinda, poor richard, urw palladio l,browallia new,agency fb;font-style: italic;">
-<!--span style="color: rgb(0, 153, 0);font-family: script mt bold;"-->
-<!--span style="color: rgb(0, 153, 0);font-family: lucida calligraphy;"-->
-<H1>
-Yvan Garcia's Home Page!<BR>
-<form name=my_form>
+<section class="card">
+<h2>Technical Link</h2>
+<ul>
+<li><a href="http://www.freedos.org/">freeDOS</a></li>
+<li><a href="http://www.distrowatch.com/">Linux - News</a></li>
+<li><a href="http://www.linux.org/">Linux</a></li>
+<li><a href="https://www.slackware.com/">Slackware linux distribution</a></li>
+<li><a href="http://www.zenwalk.org/">ZenWalk linux distribution</a></li>
+<li><a href="http://www.perl.org/">Perl language</a></li>
+<li><a href="http://www.cpan.org/">Perl extensions</a></li>
+<li><a href="http://www.apache.org/">Apache Software Foundation</a></li>
+<li><a href="http://www.oracle.com/">Oracle database</a></li>
+<li><a href="http://www.postgresql.org/">Postgresql database</a></li>
+</ul>
+</section>
 
+<section class="card">
+<h2>NYX - web - Search</h2>
+<ul>
+<li><a href="http://www.nyx.net/">Nyx Home Page</a></li>
+<li><a href="http://www.nyx.net/faq.html">Nyx FAQ</a></li>
+<li><a href="http://www.w3.org/TR/1998/REC-html40-19980424/">HTML 4.0 Specification</a></li>
+<li><a href="http://www.dictionary.com">Dictionary</a></li>
+<li><a href="http://www.google.com">Google Web Searcher</a></li>
+<li><a href="http://lynx.browser.org">Lynx home page</a></li>
+</ul>
+</section>
+
+<section class="card">
+<h2>Projects</h2>
+<ul>
+<li><a href="repository/lab/web/J/main.html">Graph</a></li>
+<li><a href="repository/lab/web/x.htm">x</a></li>
+<li><a href="repository/lab/web/NumberTable.htm">NumberTable</a></li>
+<li><a href="repository/lab/web/NumberTableA.htm">NumberTableA</a></li>
+</ul>
+</section>
+
+</div>
+</main>
+<footer>
+<ul>
+<li>Last modified <span id="modified"></span></li>
+<li>Home page started maintained by
+<a href="index.html">Yvan Garcia</a>.</li>
+</ul>
+<p class="disclaimer"><b>DISCLAIMER:</b><br>
+This document in no way represents
+Nyx Net Public Access Unix.<br>
+All opinions and errors are mine alone.</p>
+</footer>
 <script>
-d = new Date();
-m = d.getMinutes();
-//document.write("<input type=test name=my_time value=\"");
-document.write(d.toLocaleString());
-document.status = d.toLocaleString();
-document.title = d.toLocaleString() + " - Yvan Garcia's Home Page";
-//document.write("\" >");
-
-//if ( ("a" != "b")) {
-//alert("a");
-//}
-
-//var t = "";
-//for(att in top){
-//t = t + att + "=" + top[att] + "\n";
-//} 
-//alert(t);
-
-setInterval("document.location = document.location;",31000);
-//setInterval("my_form.my_time = document.location;",5000);
+var d=new Date();
+document.getElementById("clock").textContent=
+d.toLocaleString();
+document.title=d.toLocaleString()+
+" - Yvan Garcia's Home Page";
+document.getElementById("modified").textContent=
+document.lastModified;
+setInterval(function(){
+document.location=document.location;},31000);
 </script>
-
-</form>
-</H1>
-</span>
-
-<B>
-<HR>
-DISCLAIMER: <br>
-This document in no way represents Nyx Net Public Access Unix. <br>
-All opinions and errors are mine alone. <br>
-<HR>
-</B>
-<P>
-
-Welcome to my home page.  
-There is not much in here yet.  
-Here are some preferred sites: 
-<P>
-
-<!--
- < ! - - # i n c l u d e   v i r t u a l = " / s s i / c o u n t e r . c g i " - - >   
-pavilion8570c
-hp882c
--->
-<table cellspacing="10" cellpadding="4">
-<tr valign="top">
-<td valign="top" BGCOLOR=#EdFaA0>
-<H3>Social Link</H3>
-<ULx>
-<LIx> <B><A HREF="repository/lab/web/pamela_apolo.htm">Pamela Virginia - Apolo Gregorio</A></B> *
-<LIx> <A HREF="http://www.netzero.net/">NetZero</A> *
-<LIx> <A HREF="http://www.mariaempanada.com/">Empanada Argentina</A> *
-<LIx> <A HREF="http://www.mix100.com/">Radio (Denver)</A> *
-<!-- LIx> <A HREF="http://www.mikesradioworld.com/la_ve.html">
-Radio (Venezuela)</A --> 
-<!-- LIx> <A HREF="http://www.corporacionsomos.com">
-Radio (Venezuela)</A --> 
-<!-- LIx> <A HREF="http://65.110.34.190:8068/">
-Radio (Venezuela)</A --> 
-<LIx> <A HREF="http://radiostationworld.com/Locations/Venezuela/Webcasters.asp">
-Radio (Venezuela) - long</A> *
-<!-- LIx> <A HREF="http://www.surfmusic.de/country/venezuela.html">
-Radio (Venezuela) - short</A --> 
-<LIx> <A HREF="http://www.q.com/centurylinkinstaller" >Quantum Fiber</A> *
-<LIx> <A HREF="http://xkcd.com" >Ha ha ha!</A> *
-</ULx>
-<HR>
-</td>
-<td valign="top" BGCOLOR=#E3Ef85>
-<H3>Technical Link</H3>
-<ULx>
-<LIx> <A HREF="http://www.freedos.org/">freeDOS</A> *
-<LIx> <A HREF="http://www.distrowatch.com/">Linux - News</A> *
-<LIx> <A HREF="http://www.linux.org/">Linux</A> *
-<LIx> <A HREF="https://www.slackware.com/">Slackware linux distribution</A> *
-<LIx> <A HREF="http://www.zenwalk.org/">ZenWalk linux distribution</A> *
-<LIx> <A HREF="http://www.perl.org/">Perl language</A> *
-<LIx> <A HREF="http://www.cpan.org/">Perl extensions</A> *
-<LIx> <A HREF="http://www.apache.org/">Apache Software Foundation</A> *
-<LIx> <A HREF="http://www.oracle.com/">Oracle database</A> *
-<LIx> <A HREF="http://www.postgresql.org/">Postgresql database</A> *
-</ULx>
-<HR>
-</td>
-<td valign="top" BGCOLOR=#F3FfA5>
-<H3>NYX - web - Search</H3>
-<ULx>
-<LIx> <A HREF="http://www.nyx.net/">Nyx Home Page</A> *
-<LIx> <A HREF="http://www.nyx.net/faq.html">Nyx FAQ</A> *
-<LIx> <A HREF="http://www.w3.org/TR/1998/REC-html40-19980424/">
-HTML 4.0 Specification</A> *
-<LIx> <A HREF="http://www.dictionary.com">Dictionary</A> *
-<LIx> <A HREF="http://www.google.com">Google Web Searcher</A> *
-<LIx> <A HREF="http://lynx.browser.org">Lynx home page</A> *
-<LIx> <A HREF="repository/lab/web/J/main.html">Graph</A> *
-<LIx> <A HREF="repository/lab/web/x.htm">x</A> *
-<LIx> <A HREF="repository/lab/web/NumberTable.htm">NumberTable</A> *
-<LIx> <A HREF="repository/lab/web/NumberTableA.htm">NumberTableA</A> *
-</ULx>
-
-<hr>
-</td>
-</tr>
-</table>
-
-<!-- <H2><A NAME="colophon">Colophon</A></H2> -->
-
-<UL>
-<LI> Last modified <script>document.write(document.lastModified)</script>
-<LI> Home page started maintained by 
-     <A HREF="index.html">
-     Yvan Garcia</A>.
-</UL>
-
-<B>
-<HR>
-DISCLAIMER:  <br>
-This document in no way represents Nyx Net Public Access Unix. <br>
-All opinions and errors are mine alone. <br>
-<HR>
-</B>
-      <xIMG SRC="repository/lab/web/images/greenfallbit.jpg" ALT="b0"
-         WIDTH="50" HEIGHT="50" ALIGN="CENTER" BORDER="0">
-
-<!--
-			     mkhome.pl 1.2.2a
-		      generic home page creator
-	      http://nyx10.cs.du.edu:8001/~mwong/mkhome.pl
-   by meng weng wong, http://www.seas.upenn.edu/~mengwong/meng.html
-   modified for http://www.nyx.net by Paul Gregg <pgregg@nyx.net>
--->
-</BODY>
-<script>
-/*
-for (i=0;i<100000;i++)
-{
-}
-*/
-//document.location = document.location;
-</script>
-</HTML>
+</body>
+</html>
