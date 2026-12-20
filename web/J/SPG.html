@@ -1,0 +1,23 @@
+<html>
+<head>
+<script type="text/javascript">
+
+  function showDate() {
+    var timestamp = new Date(); // JS engine curent timestamp
+    var timestampElement = document.getElementById('timestampElement');
+    timestampElement.innerHTML = timestamp.toString();
+
+    initAction(); // initiate the setup per next JS below
+  }
+</script>
+<script type="text/javascript" src="js.g2/SPG.js"></script>
+</head>
+
+<body onload="showDate();">
+<div id="js.canvas"></div>
+<input type="button" id="show_log" value="*?" />
+<h2 id="timestampElement"></h2>
+
+</body>
+</html>
+

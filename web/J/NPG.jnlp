@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jnlp spec="1.0+" codebase="" href="">
+   <information> 
+      <title>Button Demo</title> 
+      <vendor>GarciaR</vendor> 
+      <!-- homepage href="http://www.topcoder.com"/ --> 
+      <description>Button Demo for now</description> 
+      <!-- icon href="http://community.topcoder.com/images/favicon_new.gif"/ -->
+   </information> 
+
+   <applet-desc
+      name="J Applet"
+      main-class="ButtonDemo"
+      width="250"
+      height="150">
+         <param name="paramStr" value="someString"/>
+         <param name="paramInt" value="22"/>
+   </applet-desc>
+</jnlp>
+

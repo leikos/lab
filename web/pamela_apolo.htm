@@ -1,0 +1,74 @@
+
+<HTML>
+<HEAD>
+
+  <TITLE>Pamela Virginia - Apolo Gregorio</TITLE>
+  <META NAME="AUTHOR" CONTENT="Yvan Garcia" >
+
+<SCRIPT>
+var pics = Array();
+
+//for(j=0; j <= 16; i++) {
+for(i=0; i <= 16; i++) {
+  pics[i] = "images/a" + (i+1) + ".jpg";; 
+}
+//}
+
+function setPic(obj, idx) {
+    document.images[0].src = pics[idx];
+}
+
+</SCRIPT>
+</HEAD>
+
+<BODY BGCOLOR=#EFEFD7
+ background="images/ba0.jpg"
+>
+
+   * Mueve el raton sobre cada numero para cambiar de foto.
+   * <B><A HREF="video/video1.WMV">Video (tarda en cargar ~25 minutos)</A></B>
+  <BR>
+
+  <TABLE BORDER="1" CELLPADDING="2" CELLSPACING="2" >
+<SCRIPT>
+for(j=0; j<=16; j++) {
+document.write(
+ '    <TR ALIGN="TOP">'
++'      <TD WIDTH="1%" ALIGN="CENTER">'
+);
+for(i=0; i<=16; i++) {
+if (j==0) {
+document.write(
+' <B><A HREF="/" onmouseover="setPic(this,'+(i)+');" >'
++i+'</A></B>'
+);
+}
+}
+document.write(
+'      </TD>'
++'    </TR>'
++'    <TR ALIGN="TOP">'
++'      <TD align="CENTER">'
++'      <P>'
++'      <IMG SRC="images/a' + (j+1) + '.jpg" ALT="a' + j + '"'
++'         WIDTH="640" HEIGHT="480" ALIGN="CENTER" BORDER="1">'
++'      <P>'
++'      </TD>'
++'    </TR>'
+);
+}
+</SCRIPT>
+
+
+
+  </TABLE>
+
+  <SCRIPT>
+    for(i=1; i <  document.links.length; i++) {
+      document.links[i].href = document.location.href;; 
+    }
+  </SCRIPT>
+
+</BODY>
+</HTML>
+

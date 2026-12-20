@@ -1,0 +1,176 @@
+<html>
+  <head>
+    <title>Number Table - by Apolo Garcia</title>
+    <script>
+      var N = [ 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 ];
+      var C = [ "white", "yellow", "lime", "cyan" ];
+      var W = []; /* Wanted products */
+      var wantedPos = 0; /* position of the next wanted value */
+      var hit = 0; /* was the click a good hit? */
+      var hitCount = 0; /* how many goo hits we have so far */
+      var clickCount = 0; /* how many clicks we have so far */
+      var tick = 0; /* Moment in time when click happened */
+      var lastTick = -1 /* Time of last click prior to current click */
+      var lastHitTick = -1 /* Time of last hit prior to current hit */
+      var timeCount = 0; /* Total of time since beginning of run */
+      var hitTimeCount = 0; /* Total of time until last hit */
+      var betweenHits = 0;
+      var coloredStyle;
+      var horiPick = 2; /* horizontal alternation */
+      var vertPick = 1; /* vertical alternation */
+      var lastHori = N[0]; /* last horizontal that was clicked */
+      var lastVert = N[0]; /* last vertical that was clicked */
+      function SetSentence() { /* Set the sentence to display */
+        var element = document.getElementById("displaySentence");
+	var hitOrMissText =
+	  (clickCount == 0)
+	  ?  "Let's start!"
+	  : ((hit == 1)
+	    ? "Awesome!" : "Try again!");
+        var request = 
+	  (wantedPos == W.length)
+	  ? "<p>Good Job! - Game is over</p>" 
+	  : "<p>" + hitOrMissText
+            + " - Please click on " + W[wantedPos] + "</p>";
+        element.innerHTML = request;
+      }
+      /* Make an id from given horizontal and vertical */
+      function HoriVertId(horizontal, vertical) {
+        return 'h' + horizontal + 'v' + vertical;
+      }
+      /* Set the color to use at given horizontal, vertical */
+      function SetColor(horizontal, vertical, colorName) {
+        var id = HoriVertId(horizontal, vertical);
+        var element = document.getElementById(id);
+	element.style.backgroundColor =
+	  colorName? colorName : element.getAttribute("firstColor");
+      }
+      /* Verify if the hit was good and move to the next wanted */
+      function CheckHit(horizontal, vertical) {
+	hit = 0;
+	clickCount++;
+        if ((horizontal * vertical) == W[wantedPos]) {
+          var id = 'B' + HoriVertId(horizontal, vertical);
+          var element = document.getElementById(id);
+	  if (element.value != W[wantedPos]) {
+            hit = 1;
+            hitCount++;
+            element.value = W[wantedPos];
+    	    wantedPos++;
+          }
+    	}		  
+      }
+      /* Changes the color for the horizontal
+         and the vertical that goes along the click */
+      function highlight(horizontal, vertical) {
+        var highColor = "gray";
+        for (i in N) {
+          SetColor(lastHori, N[i]);
+          SetColor(N[i], lastVert);
+        }
+        for (i in N) {
+          SetColor(horizontal, N[i], highColor);
+          SetColor(N[i], vertical, highColor);
+        }
+        lastHori = horizontal;
+        lastVert = vertical;
+      }
+      /* Accounts for the time between clicks */
+      function MeasureAndShowTime() {
+	var tick = new Date().getTime();
+	if (lastTick == -1) {
+	  lastTick = tick;
+	  lastHitTick = tick;
+          return;
+	}
+        var betweenClicks = tick - lastTick;
+	timeCount += betweenClicks;
+	lastTick = tick;
+	if (hit == 1) {
+          betweenHits = tick - lastHitTick;
+	  hitTimeCount += betweenHits;
+	  lastHitTick = tick;
+	}
+	var element = document.getElementById("displayTime");
+	var measure = "<p>Timing "
+	  + " - Total: " + (timeCount/1000) 
+	  + ((hitCount)
+	    ? " - Last hit: " + (betweenHits/1000)
+	      + " - Average: " + ((hitTimeCount/hitCount)/1000)
+	    : "")
+	  + "</p>" 
+	  + "<p> Number of hits: " + (hitCount) 
+	  + " - Number of misses: " + (clickCount - hitCount) 
+	  + "</p>";
+        element.innerHTML = measure;
+      }
+      /* Handles the user click:
+         a. Highlight both the horizontal and the vertical
+	 b. Verify if the click was a good hit or not
+	 c. Display the appropiate message
+	 d. Measure the time
+       */ 
+      function touch(horizontal, vertical) {
+        highlight(horizontal, vertical);
+        CheckHit(horizontal, vertical);		
+        MeasureAndShowTime();		
+        SetSentence();
+      }
+      /* Changes the order of wanted values at random */
+      function Shuffle() {
+        for (w in W) {
+          var otherPos = Number(w)
+            + Math.floor(Math.random() * (W.length - w));
+          var copy = W[w];
+          W[w] = W[otherPos];
+          W[otherPos] = copy;
+	}
+      }
+    </script>
+  </head>
+
+  <body>
+    <p>This is a number table.
+    </p>
+    <label id="displaySentence"><p>%%%</p></label>
+    <table>
+      <script>
+        document.write("<tr>");
+        document.write("<td></td>");	
+        for (n in N) {
+          document.write('<td>' + N[n] + " </td>");
+        }	      
+        document.write("</tr>");
+         
+        for (m in N) {
+          horiPick = 2 - horiPick;
+          document.write("<tr>");
+          document.write("<td>" + N[m] + "</td>");
+          for (n in N) {
+            vertPick = 1 - vertPick;
+            colorName = C[(horiPick + vertPick)];
+            coloredStyle = 'background-color:' + colorName + ';';
+            W[W.length] = N[m] * N[n];
+            document.write(
+                '<td style="' + coloredStyle +'" '
+              + ' firstcolor="' + colorName + '" '
+              + ' id="' + HoriVertId(N[m], N[n]) + '" '
+              + ' row="' + N[m] + '" '
+              + ' col="' + N[n] + '" '
+              + '>'
+              + '<input type="button" value ="??"' 
+              + ' id="B' + HoriVertId(N[m], N[n]) + '" '
+              + ' onclick="touch(' + N[m] + ',' + N[n] + ');" '
+              +' />'
+              + "</td>");
+          }	          
+          document.write("</tr>");
+        }
+	Shuffle();
+	SetSentence();
+        MeasureAndShowTime();
+      </script>
+    </table>
+    <label id="displayTime"><p>%%%</p></label>
+  </body>  
+</html>

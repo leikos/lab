@@ -1,0 +1,31 @@
+<html>
+<head>
+<script type="text/javascript">
+
+  function showDate() {
+    var timestamp = new Date();
+    var timestampElement = document.getElementById('timestampElement');
+    timestampElement.innerHTML = timestamp.toString();
+
+    initAction();
+  }
+</script>
+<script type="text/javascript" src="js.pre/PRE.js"></script>
+</head>
+
+<body onload="showDate();">
+<div id="js.canvas"></div>
+<p>
+<label for="new_value">Value(s): </label>
+<input type="text" id="new_value" size="10" /> 
+<input type="button" id="insert_value" value="insert" />
+<input type="button" id="search_value" value="search" />
+<input type="button" id="remove_value" value="remove" />
+<input type="button" id="rotate_left" value="left" />
+<input type="button" id="rotate_right" value="right" />
+<br>
+<input type="button" id="show_log" value="*?" />
+<h2 id="timestampElement"></h2>
+
+</body>
+</html>

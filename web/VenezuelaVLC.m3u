@@ -1,0 +1,13 @@
+#EXTM3U
+#EXTINF:0,Estrella 96.3
+mms://mmedia.fmcenter.com.ve/estrella
+#EXTINF:0,Somos 93.5 FM La Romantica
+#EXTVLCOPT:bookmarks={name=Soms 93.5 FM,bytes=99328,time=15}
+http://65.110.34.190:8068/
+#EXTINF:0,REDIUC - Universitaria 104,5FM en la Internet
+#EXTVLCOPT:bookmarks={name=Bookmark 0,bytes=39507,time=0}
+rtsp://150.186.49.253/encoder/radio.rm
+#EXTINF:0,URBE Television
+mms://stream-03.urbe.edu/urbetv
+#EXTINF:0,Somos TV En Vivo - Barquisimeto-Venezuela
+http://190.38.51.139:1125/

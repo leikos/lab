@@ -1,0 +1,44 @@
+<html>
+  <head>
+  <title>Number Table - by Apolo Garcia</title>
+    <script>
+      var N = [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ];
+      var C = [ "red", "blue", "yellow", "purple", "green", "orange" ];
+    </script>
+  </head>
+  <body>
+    <p>This is a number table.
+    </p>
+    <table>
+      <script>
+        document.write("<tr>");
+        document.write("<td></td>");
+        for (n in N) {
+          document.write('<td'
+            + '>'
+            + N[n]
+            + " </td>");
+        }
+        document.write("</tr>");
+        for (m in N) {
+          document.write("<tr>");
+          document.write("<td>"
+            + N[m]
+            + "</td>");
+          for (n in N) {
+            document.write('<td style="background-color:'
+              + C[((Number(m)+Number(n))%C.length)] + ';" '
+              + '>'
+              + '<input type="button" value ="'
+              + ((Number(m)+Number(n))%C.length) + '" '
+              + 'onclick="alert(' + N[m] + N[n] + ');" '
+              +' />'
+              + (N[m] * N[n])
+              + " </td>");
+          }
+          document.write("</tr>");
+        }
+      </script>
+    </table>
+  </body>
+</html>

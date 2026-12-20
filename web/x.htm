@@ -1,0 +1,100 @@
+<html>
+  <head>
+    <title>Number Table - by Apolo Garcia</title>
+    <script>
+      var N = [ 1, 2, 3, 4, 5, 6, 7, 8, 9 ];
+      var C = [ "white", "yellow", "lime", "cyan" ];
+      var coloredStyle;
+      var horiPick = 2;
+      var vertPick = 1;
+      var lastHori = 1;
+      var lastVert = 1;
+      function TimesSentence(a, b) {
+        var currentTime = new Date();
+        var ab = Number(a) * Number(b);
+        var sentence = currentTime + " : " + a + " * " + b + " = " + ab;
+        return sentence;
+      }
+      function SetSentence(newSentence) {
+        var element = document.getElementById("displaySentence");
+        var request = "<p>Please click on "
+          + ((Math.floor(Math.random() * 9) + 1)
+            * (Math.floor(Math.random() * 9) + 1))
+          + "</p>";
+        element.innerHTML = newSentence + request;
+      }
+      function HoriVertId(horizontal, vertical) {
+        return 'h' + horizontal + 'v' + vertical;
+      }
+      function ResetColor(horizontal, vertical) {
+        var id = HoriVertId(horizontal, vertical);
+        var element = document.getElementById(id);
+        element.style.backgroundColor = element.getAttribute("firstcolor");
+      }
+      function SetColor(horizontal, vertical, colorName) {
+        var id = HoriVertId(horizontal, vertical);
+        var element = document.getElementById(id);
+        element.style.backgroundColor = colorName;
+      }
+      function highlight(horizontal, vertical) {
+        var highColor = "gray";
+        for (i in N) {
+          ResetColor(lastHori, N[i]);
+          ResetColor(N[i], lastVert);
+        }
+        for (i in N) {
+          SetColor(horizontal, N[i], highColor);
+          SetColor(N[i], vertical, highColor);
+        }
+        lastHori = horizontal;
+        lastVert = vertical;  
+	SetSentence(TimesSentence(horizontal, vertical)); 
+      }
+    </script>
+  </head>
+
+  <body>
+    <p>This is a number table.
+    </p>
+    <label id="displaySentence">%%%
+       <script>document.write(TimesSentence(1,2));</script>
+       <p>%%%</p>
+    </label>    <table>
+
+    <script>
+	document.write("<tr>");
+	document.write("<td></td>");	
+        for (n in N) {
+          document.write('<td' 
+            + '>'
+            + N[n]
+            + " </td>");
+        }	      
+        document.write("</tr>");
+         
+        for (m in N) {
+          horiPick = 2 - horiPick;
+          document.write("<tr>");
+          document.write("<td>" 
+	    + N[m] 	  
+	    + "</td>");
+          for (n in N) {
+            vertPick = 1 - vertPick;
+            colorName = C[(horiPick + vertPick)];
+            coloredStyle = 'background-color:' + colorName + ';';
+            document.write(
+                '<td style="' + coloredStyle +'" '
+              + ' firstcolor="' + colorName + '" '
+              + ' id="' + HoriVertId(N[m], N[n]) + '" '
+              + '>'
+              + '<input type="button" value ="??"' 
+	      + ' onclick="highlight(' + N[m] + ',' + N[n] + ');" '
+	      +' />'
+              + "</td>");
+          }	          
+          document.write("</tr>");
+        }
+      </script>
+    </table>
+  </body>  
+</html>

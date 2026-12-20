@@ -1,0 +1,63 @@
+<html>
+<head>
+<script type="text/javascript">
+
+  onload = function() {
+    var parms = document.location.search; // whatever follows '?' in URL
+    var key=/order=([^&]*)/; // regular expression to extract order param
+    var order = 7; // default to 7
+
+    if (parms.length > 0) {
+      orderParm = parms.match(key); // extract regex matches
+      if (orderParm && orderParm.length && orderParm.length > 1) {
+        order = orderParm[1];
+      }
+    }
+    if (!order) {
+      order = 7;
+    }
+
+    var timestamp = new Date();
+    var timestampElement = document.getElementById('timestampElement');
+    timestampElement.innerHTML = timestamp.toString();
+    var g1NPG = document.getElementById('g1.NPG');
+    g1NPG.innerHTML = '\
+ <applet code="g1.NPG" width=600 height=440 >\
+   Java is not supported!\
+   <param name="order" value="' + order + '"/>\
+ </applet>\
+';
+
+    paint();
+  }
+
+</script>
+<script type="text/javascript" src="js.g1/NPG.js"></script>
+</head>
+
+<body>
+  <table>
+    <tr>
+      <td valign="top">
+        <div id="g1.NPG"></div>
+      </td>
+    </tr>
+    <tr>
+      <td valign="top">
+        <div id="js.NPG"></div>
+      </td>
+      <td valign="top">
+        <div id="js.NPG.panel"></div>
+      </td>
+      <td valign="top">
+        <svg xmlns:svg="http://www.w3.org/2000/svg"
+          xmlns="http://www.w3.org/2000/svg" 
+          width="200px" height="400px"
+          id="svgport">
+        </svg>
+      </td>
+    </tr>
+  </table>
+  <h2 id="timestampElement"></h2>
+</body>
+</html>
