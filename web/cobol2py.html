@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COBOL → Python — Yvan Garcia</title>
+<!--
+  COBOL to Python translator page (2026-12-20).
+  Runs entirely in the browser: Pyodide (CPython/WASM)
+  from CDN + cobol2py bundle beside this file.
+  The visitor's zip never leaves their machine.
+  On nyx this page is only linked, not hosted with
+  its bundle (quota); use the GitHub Pages mirror.
+-->
+<style>
+body{background:#f3ecd9;color:#2e3b2a;margin:0;
+ font-family:Georgia,'Times New Roman',serif}
+header{background:#a3b18a;color:#23402e;padding:14px 20px}
+header h1{margin:0;font-size:1.4rem}
+header p{margin:4px 0 0;font-size:.9rem}
+main{padding:14px 20px}
+#drop{border:2px dashed #8a9a5b;border-radius:8px;
+ background:#fffaf0;padding:18px;text-align:center;
+ cursor:pointer}
+#drop.over{border-color:#b5651d;background:#f3ecd9}
+#status{margin:10px 0;font-style:italic;color:#7a3f14}
+#cols{display:flex;gap:12px;align-items:flex-start}
+#tree{flex:0 0 220px;background:#fffaf0;border:1px solid #d8c9a3;
+ border-top:4px solid #5b7f4e;border-radius:8px;padding:10px;
+ max-height:70vh;overflow:auto;font-size:.85rem}
+#tree ul{list-style:none;margin:0;padding-left:14px}
+#tree>ul{padding-left:0}
+#tree a{color:#7a3f14;text-decoration:none;cursor:pointer}
+#tree a:hover{text-decoration:underline}
+#tree .sel{font-weight:bold;color:#23402e}
+.panel{flex:1 1 0;min-width:0;background:#fffaf0;
+ border:1px solid #d8c9a3;border-radius:8px;padding:10px}
+.panel h2{margin:2px 0 8px;font-size:1rem;color:#23402e}
+#cblPanel{border-top:4px solid #b5651d}
+#pyPanel{border-top:4px solid #a3b18a}
+pre{margin:0;max-height:64vh;overflow:auto;
+ font-family:ui-monospace,Menlo,Consolas,monospace;
+ font-size:.78rem;line-height:1.45;white-space:pre}
+#diags{margin-top:12px;font-size:.85rem;color:#7a3f14;
+ white-space:pre-wrap}
+button{background:#5b7f4e;color:#fffaf0;border:0;
+ border-radius:6px;padding:6px 14px;cursor:pointer;
+ font-family:inherit}
+button:disabled{background:#b8a67e;cursor:default}
+@media(max-width:800px){#cols{flex-direction:column}
+ #tree{flex:none;width:auto}}
+</style>
+</head>
+<body>
+<header>
+<h1>COBOL → Python</h1>
+<p>Drop a zip of COBOL source; translation runs
+in your browser (cobol2py on Pyodide/WebAssembly).
+Nothing is uploaded.</p>
+</header>
+<main>
+<div id="drop">Drop a .zip file here, or click to choose one
+<input type="file" id="file" accept=".zip" hidden></div>
+<div id="status">Translator loads on first use
+(~13 MB, then cached).</div>
+<div id="cols">
+<nav id="tree"><b>Files</b><ul id="treeRoot"></ul></nav>
+<section class="panel" id="cblPanel">
+<h2 id="cblTitle">COBOL</h2><pre id="cbl"></pre></section>
+<section class="panel" id="pyPanel">
+<h2>Python <button id="dl" disabled>Download .py</button></h2>
+<pre id="py"></pre></section>
+</div>
+<div id="diags"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let py=null,pyReady=null,current=null,pyText="";
+function status(s){$("status").textContent=s;}
+async function initPy(){
+  if(pyReady)return pyReady;
+  pyReady=(async()=>{
+    status("Loading Pyodide (WebAssembly Python)…");
+    py=await loadPyodide();
+    status("Loading cobol2py bundle…");
+    const b64=await(await fetch("cobol2py-bundle.b64")).text();
+    const bin=atob(b64.replace(/\s/g,""));
+    const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    py.FS.writeFile("/bundle.zip",bytes);
+    py.runPython(`
+import zipfile,sys,os,json,shutil
+zipfile.ZipFile('/bundle.zip').extractall('/lib')
+sys.path.insert(0,'/lib')
+from cobol2py.translate import translate
+def load_zip():
+    if os.path.exists('/work'): shutil.rmtree('/work')
+    os.makedirs('/work')
+    with zipfile.ZipFile('/in.zip') as z:
+        names=[n for n in z.namelist() if not n.endswith('/')]
+        z.extractall('/work')
+    return json.dumps(names)
+def run_file(rel):
+    path='/work/'+rel
+    dirs=sorted({os.path.dirname(os.path.join(r,f))
+        for r,_,fs in os.walk('/work') for f in fs})
+    src=open(path,'rb').read()
+    r=translate(src,filename=os.path.basename(rel),
+                include_dirs=dirs)
+    return json.dumps({
+      'source':src.decode('utf-8','replace'),
+      'py':r.text,
+      'diags':[str(d) for d in r.diagnostics]})
+`);
+    status("Translator ready. Drop a zip to begin.");
+  })();
+  return pyReady;
+}
+function buildTree(names){
+  const root=$("treeRoot");root.innerHTML="";
+  const dirs={"":root};
+  for(const name of names.sort()){
+    const parts=name.split("/");let path="";
+    for(let i=0;i<parts.length-1;i++){
+      const parent=path;path+=parts[i]+"/";
+      if(!dirs[path]){
+        const li=document.createElement("li");
+        li.textContent=parts[i]+"/";
+        const ul=document.createElement("ul");
+        li.appendChild(ul);dirs[parent].appendChild(li);
+        dirs[path]=ul;
+      }
+    }
+    const li=document.createElement("li");
+    const a=document.createElement("a");
+    a.textContent=parts[parts.length-1];
+    a.onclick=()=>pick(name,a);
+    li.appendChild(a);dirs[path].appendChild(li);
+  }
+}
+async function pick(name,link){
+  document.querySelectorAll("#tree a")
+    .forEach(a=>a.classList.remove("sel"));
+  link.classList.add("sel");current=name;
+  status("Translating "+name+"…");
+  const out=JSON.parse(py.runPython(
+    "run_file("+JSON.stringify(name)+")"));
+  $("cblTitle").textContent="COBOL — "+name;
+  $("cbl").textContent=out.source;
+  pyText=out.py||"";
+  $("py").textContent=pyText||"(no output — see diagnostics)";
+  $("dl").disabled=!pyText;
+  $("diags").textContent=out.diags.join("\n");
+  status("Done: "+name);
+}
+async function handle(file){
+  if(!file)return;
+  await initPy();
+  status("Reading "+file.name+"…");
+  const buf=new Uint8Array(await file.arrayBuffer());
+  py.FS.writeFile("/in.zip",buf);
+  const names=JSON.parse(py.runPython("load_zip()"));
+  buildTree(names);
+  status(names.length+" files. Pick a COBOL file.");
+  const first=names.find(n=>/\.(cbl|cob)$/i.test(n));
+  if(first){
+    const link=[...document.querySelectorAll("#tree a")]
+      .find(a=>a.textContent===first.split("/").pop());
+    if(link)pick(first,link);
+  }
+}
+const drop=$("drop"),input=$("file");
+drop.onclick=()=>input.click();
+input.onchange=()=>handle(input.files[0]);
+drop.ondragover=e=>{e.preventDefault();
+  drop.classList.add("over");};
+drop.ondragleave=()=>drop.classList.remove("over");
+drop.ondrop=e=>{e.preventDefault();
+  drop.classList.remove("over");
+  handle(e.dataTransfer.files[0]);};
+$("dl").onclick=()=>{
+  const name=(current||"out").split("/").pop()
+    .replace(/\.[^.]*$/,"")+".py";
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(
+    new Blob([pyText],{type:"text/x-python"}));
+  a.download=name;a.click();
+  URL.revokeObjectURL(a.href);
+};
+</script>
+</body>
+</html>
