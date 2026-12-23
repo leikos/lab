@@ -139,9 +139,9 @@ def flow_json(code):
             order = [e.id for e in n.value.elts
                      if isinstance(e, ast.Name)]
     if not order:
-        order = [n for n in funcs if n.startswith('[µμ]')]
+        order = [n for n in funcs if n.startswith(('µ','μ'))]
     def para(name):
-        m = re.match(r'^(.+?)[µμ]\d*[a-z]?$', name)
+        m = re.match(r'^(.+?)[µμ][0-9]*[a-z]?$', name)
         if m and m.group(1) in funcs and m.group(1) != name:
             return m.group(1)
         return name
@@ -181,7 +181,7 @@ def flow_json(code):
                     elif f == 'next_sentence':
                         nxt = [j for j in range(i + 1, len(order))
                                if para(order[j]) == para(name)
-                               and re.search(r'[µμ]\d+$', order[j])]
+                               and re.search(r'[µμ][0-9]+$', order[j])]
                         if nxt:
                             edges.append(dict(
                                 src=i, dst=nxt[0],
