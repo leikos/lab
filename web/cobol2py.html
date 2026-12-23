@@ -48,6 +48,16 @@ button{background:#5b7f4e;color:#fffaf0;border:0;
  border-radius:6px;padding:6px 14px;cursor:pointer;
  font-family:inherit}
 button:disabled{background:#b8a67e;cursor:default}
+#modal{position:fixed;inset:0;background:rgba(46,59,42,.55);
+ z-index:10;display:flex;align-items:center;justify-content:center}
+#modal[hidden]{display:none}
+#modalBox{background:#f3ecd9;border-radius:10px;padding:14px;
+ width:94vw;height:92vh;display:flex;flex-direction:column}
+#modalHead{display:flex;justify-content:space-between;
+ align-items:center;margin-bottom:8px;color:#23402e}
+#flowScroll{overflow:auto;flex:1;background:#fffaf0;
+ border:1px solid #d8c9a3;border-radius:8px}
+#flowLegend{font-size:.8rem;color:#7a3f14;margin-top:6px}
 @media(max-width:900px){
  main{padding:10px}
  #cols{flex-direction:column}
@@ -76,11 +86,19 @@ Nothing is uploaded.</p>
 <section class="panel" id="cblPanel">
 <h2 id="cblTitle">COBOL</h2><pre id="cbl"></pre></section>
 <section class="panel" id="pyPanel">
-<h2>Python <button id="dl" disabled>Download .py</button></h2>
+<h2>Python <button id="dl" disabled>Download .py</button> <button id="flowBtn" disabled>Show flow diagram</button></h2>
 <pre id="py"></pre></section>
 </div>
 <div id="diags"></div>
 </main>
+<div id="modal" hidden><div id="modalBox">
+<div id="modalHead"><b id="modalTitle">Flow diagram</b>
+<button id="modalClose">Close</button></div>
+<div id="flowScroll"><svg id="flowSvg"></svg></div>
+<div id="flowLegend">solid: fall-thru / go to / next sentence ·
+green: perform · dotted green: perform return ·
+dashed: alter</div>
+</div></div>
 <script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script>
 "use strict";
@@ -103,6 +121,94 @@ import zipfile,sys,os,json,shutil
 zipfile.ZipFile('/bundle.zip').extractall('/lib')
 sys.path.insert(0,'/lib')
 from cobol2py.translate import translate
+import ast, json, re
+
+def flow_json(code):
+    """Prototype flow metadata derived from generated
+    Python. Shape is what cobol2py will emit as JSON:
+    bubbles in fall-thru order grouped by paragraph,
+    edges with kind/label."""
+    tree = ast.parse(code)
+    funcs = {n.name: n for n in tree.body
+             if isinstance(n, ast.FunctionDef)}
+    order = []
+    for n in tree.body:
+        if isinstance(n, ast.Assign) and any(
+                getattr(t, 'id', '') == '_FALL_THRU_ORDER'
+                for t in n.targets):
+            order = [e.id for e in n.value.elts
+                     if isinstance(e, ast.Name)]
+    if not order:
+        order = [n for n in funcs if n.startswith('[µμ]')]
+    def para(name):
+        m = re.match(r'^(.+?)[µμ]\d*[a-z]?$', name)
+        if m and m.group(1) in funcs and m.group(1) != name:
+            return m.group(1)
+        return name
+    bubbles, edges = [], []
+    idx = {n: i for i, n in enumerate(order)}
+    for i, name in enumerate(order):
+        node = funcs.get(name)
+        end = False
+        if node:
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and isinstance(
+                        sub.func, ast.Name):
+                    f, a = sub.func.id, sub.args
+                    tgt = [x.id for x in a
+                           if isinstance(x, ast.Name)
+                           and x.id in idx]
+                    if f in ('perform', 'perform_section') and tgt:
+                        edges.append(dict(src=i, dst=idx[tgt[0]],
+                                          kind='perform'))
+                        last = idx[tgt[-1]]
+                        # return: from end of performed range
+                        # (last fragment of thru/para) to caller
+                        p = para(tgt[-1])
+                        cand = [j for j, n2 in enumerate(order)
+                                if para(n2) == p]
+                        edges.append(dict(
+                            src=max(cand) if cand else last,
+                            dst=i, kind='return'))
+                    elif f == 'go_to' and tgt:
+                        edges.append(dict(src=i, dst=idx[tgt[0]],
+                                          kind='goto'))
+                    elif f == 'altered_go_to' and tgt:
+                        for t in tgt:
+                            edges.append(dict(
+                                src=i, dst=idx[t],
+                                kind='alter', dashed=True))
+                    elif f == 'next_sentence':
+                        nxt = [j for j in range(i + 1, len(order))
+                               if para(order[j]) == para(name)
+                               and re.search(r'[µμ]\d+$', order[j])]
+                        if nxt:
+                            edges.append(dict(
+                                src=i, dst=nxt[0],
+                                kind='next-sentence'))
+                    elif f in ('stop_run', 'goback',
+                               'exit_program'):
+                        end = True
+        bubbles.append(dict(name=name, para=para(name),
+                            end=end))
+    # fall-thru edges
+    for i in range(len(order) - 1):
+        edges.append(dict(src=i, dst=i + 1, kind='fallthru'))
+    # reachability from entry (first bubble)
+    seen, stack = set(), [0] if order else []
+    adj = {}
+    for e in edges:
+        if e['kind'] != 'return':
+            adj.setdefault(e['src'], []).append(e['dst'])
+    while stack:
+        x = stack.pop()
+        if x in seen: continue
+        seen.add(x); stack += adj.get(x, [])
+    for i, b in enumerate(bubbles):
+        b['start'] = (i == 0)
+        b['reachable'] = i in seen
+    return json.dumps(dict(bubbles=bubbles, edges=edges))
+
 def load_zip():
     if os.path.exists('/work'): shutil.rmtree('/work')
     os.makedirs('/work')
@@ -120,7 +226,8 @@ def run_file(rel):
     return json.dumps({
       'source':src.decode('utf-8','replace'),
       'py':r.text,
-      'diags':[str(d) for d in r.diagnostics]})
+      'diags':[str(d) for d in r.diagnostics],
+      'flow':flow_json(r.text) if r.text else None})
 `);
     status("Translator ready. Drop a zip to begin.");
   })();
@@ -160,6 +267,8 @@ async function pick(name,link){
   pyText=out.py||"";
   $("py").textContent=pyText||"(no output — see diagnostics)";
   $("dl").disabled=!pyText;
+  flowData=out.flow||null;
+  $("flowBtn").disabled=!flowData;
   $("diags").textContent=out.diags.join("\n");
   status("Done: "+name);
 }
@@ -188,6 +297,136 @@ drop.ondragleave=()=>drop.classList.remove("over");
 drop.ondrop=e=>{e.preventDefault();
   drop.classList.remove("over");
   handle(e.dataTransfer.files[0]);};
+
+let flowData=null;
+$("flowBtn").onclick=()=>{
+  if(!flowData)return;
+  $("modalTitle").textContent="Flow diagram — "+(current||"");
+  drawFlow(JSON.parse(flowData));
+  $("modal").hidden=false;
+};
+$("modalClose").onclick=()=>$("modal").hidden=true;
+$("modal").onclick=e=>{if(e.target.id==="modal")$("modal").hidden=true;};
+function drawFlow(d){
+  const W=215,H=36,GX=105,GY=30,PAD=46;
+  const cols=[];const colOf={};
+  d.bubbles.forEach(b=>{if(!(b.para in colOf)){
+    colOf[b.para]=cols.length;cols.push(b.para);}});
+  const rowCount={};const pos=d.bubbles.map(b=>{
+    const c=colOf[b.para];const r=rowCount[c]=(rowCount[c]||0)+1;
+    return{x:PAD+c*(W+GX),y:PAD+(r-1)*(H+GY),c,r:r-1};});
+  const maxRow=Math.max(...Object.values(rowCount));
+  const width=PAD*2+cols.length*(W+GX)-GX;
+  const height=PAD*2+maxRow*(H+GY)-GY;
+  const svg=$("flowSvg");
+  svg.setAttribute("width",width);svg.setAttribute("height",height);
+  svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
+  const NS="http://www.w3.org/2000/svg";
+  const mk=(t,at)=>{const e=document.createElementNS(NS,t);
+    for(const k in at)e.setAttribute(k,at[k]);svg.appendChild(e);return e;};
+  svg.innerHTML="";
+  const defs=mk("defs",{});
+  for(const[k,col]of[["arr","#7a3f14"],["arrG","#5b7f4e"]]){
+    const m=document.createElementNS(NS,"marker");
+    m.setAttribute("id",k);m.setAttribute("viewBox","0 0 10 10");
+    m.setAttribute("refX",9);m.setAttribute("refY",5);
+    m.setAttribute("markerWidth",7);m.setAttribute("markerHeight",7);
+    m.setAttribute("orient","auto-start-reverse");
+    const p=document.createElementNS(NS,"path");
+    p.setAttribute("d","M0 0L10 5L0 10z");p.setAttribute("fill",col);
+    m.appendChild(p);defs.appendChild(m);}
+  // column headers
+  cols.forEach((name,c)=>{
+    const t=mk("text",{x:PAD+c*(W+GX)+W/2,y:PAD-16,
+      "text-anchor":"middle","font-size":12,fill:"#23402e",
+      "font-family":"Georgia,serif","font-weight":"bold"});
+    t.textContent=name;});
+  // route edges
+  const segs=[]; // {pts:[[x,y]..],kind,dashed}
+  const laneUse={};
+  const lane=(side,key)=>{const k=side+key;
+    laneUse[k]=(laneUse[k]||0)+1;return laneUse[k];};
+  const edges=[...d.edges].sort((a,b)=>
+    Math.abs(a.dst-a.src)-Math.abs(b.dst-b.src));
+  for(const e of edges){
+    const s=pos[e.src],t=pos[e.dst];
+    const scx=s.x+W/2,scy=s.y+H/2,tcx=t.x+W/2;
+    let pts;
+    if(e.dst===e.src+1&&s.c===t.c&&t.r===s.r+1){
+      pts=[[scx,s.y+H],[tcx,t.y]];            // direct below
+    }else if(e.dst>e.src){                    // forward: exit right
+      const lx=s.x+W+12+((lane("R",s.c)-1)%6)*13;
+      const ay=t.y-GY/2;
+      pts=[[s.x+W,scy],[lx,scy],[lx,ay],[tcx,ay],[tcx,t.y]];
+    }else{                                    // backward: exit left
+      const lx=s.x-12-((lane("L",s.c)-1)%6)*13;
+      const ay=t.y-GY/2;
+      pts=[[s.x,scy],[lx,scy],[lx,ay],[tcx,ay],[tcx,t.y]];
+    }
+    segs.push({pts,kind:e.kind,dashed:e.dashed});
+  }
+  // crossing points: vertical seg x horizontal seg
+  const horiz=[],vert=[];
+  segs.forEach((sg,si)=>{for(let i=0;i<sg.pts.length-1;i++){
+    const[a,b]=[sg.pts[i],sg.pts[i+1]];
+    if(a[1]===b[1]&&a[0]!==b[0])horiz.push({si,y:a[1],
+      x1:Math.min(a[0],b[0]),x2:Math.max(a[0],b[0])});
+    if(a[0]===b[0]&&a[1]!==b[1])vert.push({si,x:a[0],
+      y1:Math.min(a[1],b[1]),y2:Math.max(a[1],b[1])});}});
+  const bumps={}; // "si:segIdx" -> [y..]
+  for(const v of vert)for(const h of horiz){
+    if(v.si===h.si)continue;
+    if(v.x>h.x1+4&&v.x<h.x2-4&&h.y>v.y1+8&&h.y<v.y2-8){
+      (bumps[v.si]=bumps[v.si]||[]).push({x:v.x,y:h.y});}}
+  const R=7;
+  segs.forEach((sg,si)=>{
+    let dpath="";
+    const pts=sg.pts;
+    for(let i=0;i<pts.length;i++){
+      const[x,y]=pts[i];
+      if(i===0){dpath+=`M${x} ${y}`;continue;}
+      const[px,py]=pts[i-1];
+      if(x===px){ // vertical, maybe with jump-over bumps
+        const bs=(bumps[si]||[]).filter(b=>b.x===x&&
+          b.y>Math.min(py,y)+8&&b.y<Math.max(py,y)-8)
+          .sort((a,b)=>y>py?a.y-b.y:b.y-a.y);
+        const dir=y>py?1:-1;
+        for(const b of bs){
+          dpath+=`L${x} ${b.y-dir*R}`+
+            `A${R} ${R} 0 0 ${dir>0?1:0} ${x} ${b.y+dir*R}`;}
+        dpath+=`L${x} ${y}`;
+      }else{
+        // horizontal with rounded corner at start
+        const dirx=x>px?1:-1;
+        if(i>1||true){/* corner rounding via arc at joints below */}
+        dpath+=`L${x} ${y}`;
+      }
+    }
+    const green=sg.kind==="perform"||sg.kind==="return";
+    mk("path",{d:dpath,fill:"none",
+      stroke:green?"#5b7f4e":"#7a3f14",
+      "stroke-width":sg.kind==="fallthru"?1.6:1.3,
+      "stroke-dasharray":sg.dashed?"6 4":
+        sg.kind==="return"?"2 4":"none",
+      "marker-end":`url(#${green?"arrG":"arr"})`,
+      opacity:.85});
+  });
+  // bubbles on top
+  d.bubbles.forEach((b,i)=>{
+    const p=pos[i];
+    mk("rect",{x:p.x,y:p.y,width:W,height:H,rx:17,
+      fill:b.reachable?"#fffaf0":"#e3ddcf",
+      stroke:b.start?"#5b7f4e":b.end?"#b5651d":"#8a9a5b",
+      "stroke-width":(b.start||b.end)?3.2:1.4,
+      opacity:b.reachable?1:.55});
+    const t=mk("text",{x:p.x+W/2,y:p.y+H/2+4,
+      "text-anchor":"middle","font-size":11.5,
+      fill:b.reachable?"#2e3b2a":"#8a8578",
+      "font-family":"ui-monospace,Menlo,monospace"});
+    t.textContent=b.name+(b.start?"  ▶ start":"")+
+      (b.end?"  ■ end":"");
+  });
+}
 $("dl").onclick=()=>{
   const name=(current||"out").split("/").pop()
     .replace(/\.[^.]*$/,"")+".py";
