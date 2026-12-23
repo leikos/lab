@@ -160,7 +160,8 @@ def flow_json(code):
                            and x.id in idx]
                     if f in ('perform', 'perform_section') and tgt:
                         edges.append(dict(src=i, dst=idx[tgt[0]],
-                                          kind='perform'))
+                                          kind='perform',
+                                          thru=para(tgt[-1])))
                         last = idx[tgt[-1]]
                         # return: from end of performed range
                         # (last fragment of thru/para) to caller
@@ -204,21 +205,46 @@ def flow_json(code):
                     transfer=True
         bubbles.append(dict(name=name, para=para(name),
                             end=end, transfer=transfer))
-    # fall-thru edges
-    for i in range(len(order) - 1):
-        if not bubbles[i].get('transfer'):
-            edges.append(dict(src=i, dst=i + 1,
-                              kind='fallthru'))
-    # reachability from entry (first bubble)
-    seen, stack = set(), [0] if order else []
-    adj = {}
+    # Two-mode reachability: free entry (start / fall-thru
+    # / go to) falls through past a paragraph's tail;
+    # perform entry is bounded by the performed range end
+    # and returns instead. A fall-thru arrow is drawn
+    # only where some reachable mode permits it.
+    para_idx = {}
+    for b in bubbles:
+        if b['para'] not in para_idx:
+            para_idx[b['para']] = len(para_idx)
+    by_src = {}
     for e in edges:
         if e['kind'] != 'return':
-            adj.setdefault(e['src'], []).append(e['dst'])
+            by_src.setdefault(e['src'], []).append(e)
+    # state: (bubble, end_para_index or -1 for free)
+    states = set()
+    stack = [(0, -1)] if order else []
+    fall_ok = set()
     while stack:
-        x = stack.pop()
-        if x in seen: continue
-        seen.add(x); stack += adj.get(x, [])
+        i, end = stack.pop()
+        if (i, end) in states:
+            continue
+        states.add((i, end))
+        # fall-thru to next bubble
+        if i + 1 < len(order) and not bubbles[i].get(
+                'transfer'):
+            nxt_para = para_idx[bubbles[i + 1]['para']]
+            if end < 0 or nxt_para <= end:
+                fall_ok.add(i)
+                stack.append((i + 1, end))
+        for e in by_src.get(i, []):
+            if e['kind'] == 'perform':
+                stack.append((e['dst'],
+                              para_idx[e['thru']]))
+            else:  # goto / alter / next-sentence keep mode
+                stack.append((e['dst'], end))
+    for i in range(len(order) - 1):
+        if i in fall_ok:
+            edges.append(dict(src=i, dst=i + 1,
+                              kind='fallthru'))
+    seen = {i for i, _ in states}
     for i, b in enumerate(bubbles):
         b['start'] = (i == 0)
         b['reachable'] = i in seen
