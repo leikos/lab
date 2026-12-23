@@ -121,134 +121,6 @@ import zipfile,sys,os,json,shutil
 zipfile.ZipFile('/bundle.zip').extractall('/lib')
 sys.path.insert(0,'/lib')
 from cobol2py.translate import translate
-import ast, json, re
-
-def flow_json(code):
-    """Prototype flow metadata derived from generated
-    Python. Shape is what cobol2py will emit as JSON:
-    bubbles in fall-thru order grouped by paragraph,
-    edges with kind/label."""
-    tree = ast.parse(code)
-    funcs = {n.name: n for n in tree.body
-             if isinstance(n, ast.FunctionDef)}
-    order = []
-    for n in tree.body:
-        if isinstance(n, ast.Assign) and any(
-                getattr(t, 'id', '') == '_FALL_THRU_ORDER'
-                for t in n.targets):
-            order = [e.id for e in n.value.elts
-                     if isinstance(e, ast.Name)]
-    if not order:
-        order = [n for n in funcs if n.startswith(('µ','μ'))]
-    def para(name):
-        m = re.match(r'^(.+?)[µμ][0-9]*[a-z]?$', name)
-        if m and m.group(1) in funcs and m.group(1) != name:
-            return m.group(1)
-        return name
-    bubbles, edges = [], []
-    idx = {n: i for i, n in enumerate(order)}
-    for i, name in enumerate(order):
-        node = funcs.get(name)
-        end = False
-        if node:
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Call) and isinstance(
-                        sub.func, ast.Name):
-                    f, a = sub.func.id, sub.args
-                    tgt = [x.id for x in a
-                           if isinstance(x, ast.Name)
-                           and x.id in idx]
-                    if f in ('perform', 'perform_section') and tgt:
-                        edges.append(dict(src=i, dst=idx[tgt[0]],
-                                          kind='perform',
-                                          thru=para(tgt[-1])))
-                        last = idx[tgt[-1]]
-                        # return: from end of performed range
-                        # (last fragment of thru/para) to caller
-                        p = para(tgt[-1])
-                        cand = [j for j, n2 in enumerate(order)
-                                if para(n2) == p]
-                        edges.append(dict(
-                            src=max(cand) if cand else last,
-                            dst=i, kind='return'))
-                    elif f == 'go_to' and tgt:
-                        edges.append(dict(src=i, dst=idx[tgt[0]],
-                                          kind='goto'))
-                    elif f == 'altered_go_to' and tgt:
-                        for t in tgt:
-                            edges.append(dict(
-                                src=i, dst=idx[t],
-                                kind='alter', dashed=True))
-                    elif f == 'next_sentence':
-                        nxt = [j for j in range(i + 1, len(order))
-                               if para(order[j]) == para(name)
-                               and re.search(r'[µμ][0-9]+$', order[j])]
-                        if nxt:
-                            edges.append(dict(
-                                src=i, dst=nxt[0],
-                                kind='next-sentence'))
-                    elif f in ('stop_run', 'goback',
-                               'exit_program'):
-                        end = True
-        # unconditional final transfer => no fall-thru out
-        transfer=False
-        if node and node.body and isinstance(
-                node.body[-1], ast.Return):
-            for sub in ast.walk(node.body[-1]):
-                if isinstance(sub, ast.Call) and isinstance(
-                        sub.func, ast.Name) and sub.func.id in (
-                        'exit_program','stop_run','goback',
-                        'go_to','altered_go_to','next_sentence'):
-                    # only if not nested inside a conditional
-                    # expression: final return is a plain list
-                    # or call in generated code
-                    transfer=True
-        bubbles.append(dict(name=name, para=para(name),
-                            end=end, transfer=transfer))
-    # Two-mode reachability: free entry (start / fall-thru
-    # / go to) falls through past a paragraph's tail;
-    # perform entry is bounded by the performed range end
-    # and returns instead. A fall-thru arrow is drawn
-    # only where some reachable mode permits it.
-    para_idx = {}
-    for b in bubbles:
-        if b['para'] not in para_idx:
-            para_idx[b['para']] = len(para_idx)
-    by_src = {}
-    for e in edges:
-        if e['kind'] != 'return':
-            by_src.setdefault(e['src'], []).append(e)
-    # state: (bubble, end_para_index or -1 for free)
-    states = set()
-    stack = [(0, -1)] if order else []
-    fall_ok = set()
-    while stack:
-        i, end = stack.pop()
-        if (i, end) in states:
-            continue
-        states.add((i, end))
-        # fall-thru to next bubble
-        if i + 1 < len(order) and not bubbles[i].get(
-                'transfer'):
-            nxt_para = para_idx[bubbles[i + 1]['para']]
-            if end < 0 or nxt_para <= end:
-                fall_ok.add(i)
-                stack.append((i + 1, end))
-        for e in by_src.get(i, []):
-            if e['kind'] == 'perform':
-                stack.append((e['dst'],
-                              para_idx[e['thru']]))
-            else:  # goto / alter / next-sentence keep mode
-                stack.append((e['dst'], end))
-    for i in range(len(order) - 1):
-        if i in fall_ok:
-            edges.append(dict(src=i, dst=i + 1,
-                              kind='fallthru'))
-    seen = {i for i, _ in states}
-    for i, b in enumerate(bubbles):
-        b['start'] = (i == 0)
-        b['reachable'] = i in seen
-    return json.dumps(dict(bubbles=bubbles, edges=edges))
 
 def load_zip():
     if os.path.exists('/work'): shutil.rmtree('/work')
@@ -268,7 +140,7 @@ def run_file(rel):
       'source':src.decode('utf-8','replace'),
       'py':r.text,
       'diags':[str(d) for d in r.diagnostics],
-      'flow':flow_json(r.text) if r.text else None})
+      'flow':json.dumps(r.flow) if r.flow else None})
 `);
     status("Translator ready. Drop a zip to begin.");
   })();
