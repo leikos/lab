@@ -97,7 +97,7 @@ Nothing is uploaded.</p>
 <div id="flowScroll"><svg id="flowSvg"></svg></div>
 <div id="flowLegend">solid: fall-thru / go to / next sentence ·
 green: perform · dotted green: perform return ·
-dashed: alter</div>
+dashed: alter · click an arrow to highlight it</div>
 </div></div>
 <script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script>
@@ -458,7 +458,8 @@ function drawFlow(d){
     return e;};
   svg.innerHTML="";
   const defs=mk("defs",{});
-  for(const[k,col]of[["arr","#7a3f14"],["arrG","#5b7f4e"]]){
+  for(const[k,col]of[["arr","#7a3f14"],["arrG","#5b7f4e"],
+      ["arrH","#b03a1e"]]){
     const m=document.createElementNS(NS,"marker");
     m.setAttribute("id",k);m.setAttribute("viewBox","0 0 10 10");
     m.setAttribute("refX",9);m.setAttribute("refY",5);
@@ -483,7 +484,9 @@ function drawFlow(d){
       pts=[[sx,e.scy],[e.lx,e.scy],[e.lx,e.ay],
            [e.tcx,e.ay],[e.tcx,t.y]];
     }
-    segs.push({pts,kind:e.kind,dashed:e.dashed});
+    segs.push({pts,kind:e.kind,dashed:e.dashed,
+      label:d.bubbles[e.src].name+" → "+
+        d.bubbles[e.dst].name+" ("+e.kind+")"});
   }
   const horiz=[],vert=[];
   segs.forEach((sg,si)=>{for(let i=0;i<sg.pts.length-1;i++){
@@ -530,15 +533,58 @@ function drawFlow(d){
     }
     return dpath;
   }
-  segs.forEach((sg,si)=>{
+  const pathEls=segs.map((sg,si)=>{
     const green=sg.kind==="perform"||sg.kind==="return";
-    mk("path",{d:pathOf(sg,si),fill:"none",
+    const el=mk("path",{d:pathOf(sg,si),fill:"none",
       stroke:green?"#5b7f4e":"#7a3f14",
       "stroke-width":sg.kind==="fallthru"?1.6:1.3,
       "stroke-dasharray":sg.dashed?"6 4":
         sg.kind==="return"?"2 4":"none",
       "marker-end":`url(#${green?"arrG":"arr"})`,opacity:.85});
+    const title=document.createElementNS(NS,"title");
+    title.textContent=sg.label;el.appendChild(title);
+    return el;
   });
+  // click an arrow to highlight it; click again or the
+  // background to clear. Wide transparent hit paths make
+  // thin lines clickable.
+  let highlighted=-1;
+  function setHighlight(si){
+    highlighted=si;
+    pathEls.forEach((el,i)=>{
+      const sg=segs[i];
+      const green=sg.kind==="perform"||sg.kind==="return";
+      if(si<0){
+        el.setAttribute("stroke",green?"#5b7f4e":"#7a3f14");
+        el.setAttribute("stroke-width",
+          sg.kind==="fallthru"?1.6:1.3);
+        el.setAttribute("opacity",.85);
+        el.setAttribute("marker-end",
+          `url(#${green?"arrG":"arr"})`);
+      }else if(i===si){
+        el.setAttribute("stroke","#b03a1e");
+        el.setAttribute("stroke-width",3.6);
+        el.setAttribute("opacity",1);
+        el.setAttribute("marker-end","url(#arrH)");
+        svg.appendChild(el); // raise above other arrows
+      }else{
+        el.setAttribute("opacity",.13);
+      }
+    });
+    hitEls.forEach(el=>svg.appendChild(el)); // hits stay top
+  }
+  const hitEls=segs.map((sg,si)=>{
+    const el=mk("path",{d:pathOf(sg,si),fill:"none",
+      stroke:"transparent","stroke-width":13,
+      "pointer-events":"stroke",cursor:"pointer"});
+    const title=document.createElementNS(NS,"title");
+    title.textContent=sg.label;el.appendChild(title);
+    el.addEventListener("click",ev=>{
+      ev.stopPropagation();
+      setHighlight(highlighted===si?-1:si);});
+    return el;
+  });
+  svg.onclick=()=>setHighlight(-1);
   d.bubbles.forEach((b,i)=>{
     const p=pos[i];
     mk("rect",{x:p.x,y:p.y,width:W,height:H,rx:17,
