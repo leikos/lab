@@ -308,22 +308,68 @@ $("flowBtn").onclick=()=>{
 $("modalClose").onclick=()=>$("modal").hidden=true;
 $("modal").onclick=e=>{if(e.target.id==="modal")$("modal").hidden=true;};
 function drawFlow(d){
-  const W=215,H=36,GX=105,GY=20,PAD=64;
-  const cols=[];const colOf={};
-  d.bubbles.forEach(b=>{if(!(b.para in colOf)){
-    colOf[b.para]=cols.length;cols.push(b.para);}});
-  // staircase: column per paragraph, y steps down in
-  // fall-thru order so every entry height is distinct
+  const W=215,H=36,GX=105,PAD=46;
+  const cols=[];const colOf={};const rowOf=[];
+  const counts={};
+  d.bubbles.forEach(b=>{
+    if(!(b.para in colOf)){colOf[b.para]=cols.length;
+      cols.push(b.para);counts[b.para]=0;}
+    rowOf.push(counts[b.para]++);});
+  const maxRow=Math.max(...Object.values(counts));
+  const colX=c=>PAD+c*(W+GX);
+  // dedupe parallel edges
+  const seen=new Set();const edges=[];
+  for(const e of d.edges){
+    const k=e.src+">"+e.dst+":"+e.kind;
+    if(seen.has(k))continue;seen.add(k);edges.push(e);}
+  const direct=e=>e.dst===e.src+1&&
+    d.bubbles[e.src].para===d.bubbles[e.dst].para;
+  // channel x per edge (lanes beside source column)
+  const laneUse={};
+  for(const e of edges){
+    if(direct(e))continue;
+    const sc=colOf[d.bubbles[e.src].para];
+    const side=e.dst>e.src?"R":"L";
+    const k=side+sc;laneUse[k]=(laneUse[k]||0)+1;
+    const off=14+((laneUse[k]-1)%5)*16;
+    e.lx=side==="R"?colX(sc)+W+off:colX(sc)-off;
+    e.tcx=colX(colOf[d.bubbles[e.dst].para])+W/2;
+    e.band=rowOf[e.dst];
+  }
+  // interval-color horizontal runs within each entry band
+  const bandLanes={};
+  const byBand={};
+  for(const e of edges)if(!direct(e))
+    (byBand[e.band]=byBand[e.band]||[]).push(e);
+  for(const band in byBand){
+    const list=byBand[band].sort((a,b)=>
+      Math.abs(a.tcx-a.lx)-Math.abs(b.tcx-b.lx));
+    const lanes=[];
+    for(const e of list){
+      const a=Math.min(e.lx,e.tcx),b=Math.max(e.lx,e.tcx);
+      let placed=false;
+      for(let i=0;i<lanes.length;i++){
+        if(lanes[i].every(([x,y])=>b<x-6||a>y+6)){
+          lanes[i].push([a,b]);e.lane=i;placed=true;break;}}
+      if(!placed){lanes.push([[a,b]]);e.lane=lanes.length-1;}
+    }
+    bandLanes[band]=lanes.length;
+  }
+  // row Y positions: gap above each row fits its entry band
+  const gap=r=>Math.max(28,(bandLanes[r]||0)*7+16);
+  const rowY=[];let y=PAD+gap(0);
+  for(let r=0;r<maxRow;r++){rowY.push(y);y+=H+gap(r+1);}
   const pos=d.bubbles.map((b,i)=>({
-    x:PAD+colOf[b.para]*(W+GX),y:PAD+i*(H+GY),c:colOf[b.para]}));
+    x:colX(colOf[b.para]),y:rowY[rowOf[i]],c:colOf[b.para]}));
   const width=PAD*2+cols.length*(W+GX)-GX;
-  const height=PAD*2+d.bubbles.length*(H+GY)-GY;
+  const height=y-gap(maxRow)+PAD;
   const svg=$("flowSvg");
   svg.setAttribute("width",width);svg.setAttribute("height",height);
   svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
   const NS="http://www.w3.org/2000/svg";
   const mk=(t,at)=>{const e=document.createElementNS(NS,t);
-    for(const k in at)e.setAttribute(k,at[k]);svg.appendChild(e);return e;};
+    for(const k in at)e.setAttribute(k,at[k]);svg.appendChild(e);
+    return e;};
   svg.innerHTML="";
   const defs=mk("defs",{});
   for(const[k,col]of[["arr","#7a3f14"],["arrG","#5b7f4e"]]){
@@ -336,31 +382,20 @@ function drawFlow(d){
     p.setAttribute("d","M0 0L10 5L0 10z");p.setAttribute("fill",col);
     m.appendChild(p);defs.appendChild(m);}
   cols.forEach((name,c)=>{
-    const t=mk("text",{x:PAD+c*(W+GX)+W/2,y:PAD-34,
+    const t=mk("text",{x:colX(c)+W/2,y:PAD-18,
       "text-anchor":"middle","font-size":12,fill:"#23402e",
       "font-family":"Georgia,serif","font-weight":"bold"});
     t.textContent=name;});
-  const segs=[];const laneUse={},entryUse={};
-  const lane=(side,key)=>{const k=side+key;
-    laneUse[k]=(laneUse[k]||0)+1;return laneUse[k];};
-  const edges=[...d.edges].sort((a,b)=>
-    Math.abs(a.dst-a.src)-Math.abs(b.dst-b.src));
+  const segs=[];
   for(const e of edges){
     const s=pos[e.src],t=pos[e.dst];
-    const scx=s.x+W/2,scy=s.y+H/2,tcx=t.x+W/2;
+    const scx=s.x+W/2,scy=s.y+H/2;
     let pts;
-    if(e.dst===e.src+1&&s.c===t.c){
-      pts=[[scx,s.y+H],[tcx,t.y]];
-    }else{
-      const k=(entryUse[e.dst]=(entryUse[e.dst]||0)+1)-1;
-      const ay=t.y-8-(k%3)*6;
-      if(e.dst>e.src){
-        const lx=s.x+W+14+((lane("R",s.c)-1)%5)*16;
-        pts=[[s.x+W,scy],[lx,scy],[lx,ay],[tcx,ay],[tcx,t.y]];
-      }else{
-        const lx=s.x-14-((lane("L",s.c)-1)%5)*16;
-        pts=[[s.x,scy],[lx,scy],[lx,ay],[tcx,ay],[tcx,t.y]];
-      }
+    if(direct(e))pts=[[scx,s.y+H],[scx,t.y]];
+    else{
+      const ay=t.y-9-e.lane*7;
+      const sx=e.dst>e.src?s.x+W:s.x;
+      pts=[[sx,scy],[e.lx,scy],[e.lx,ay],[e.tcx,ay],[e.tcx,t.y]];
     }
     segs.push({pts,kind:e.kind,dashed:e.dashed});
   }
@@ -374,28 +409,41 @@ function drawFlow(d){
   const bumps={};
   for(const v of vert)for(const h of horiz){
     if(v.si===h.si)continue;
-    if(v.x>h.x1+4&&v.x<h.x2-4&&h.y>v.y1+8&&h.y<h.y2-8){
+    if(v.x>h.x1+5&&v.x<h.x2-5&&h.y>v.y1+10&&h.y<h.y2-10){
       (bumps[v.si]=bumps[v.si]||[]).push({x:v.x,y:h.y});}}
-  const R=7;
-  segs.forEach((sg,si)=>{
-    let dpath="";const pts=sg.pts;
-    for(let i=0;i<pts.length;i++){
-      const[x,y]=pts[i];
-      if(i===0){dpath+=`M${x} ${y}`;continue;}
-      const[px,py]=pts[i-1];
-      if(x===px){
+  // path with rounded corners + jump-over bumps on verticals
+  function pathOf(sg,si){
+    const pts=sg.pts;let dpath=`M${pts[0][0]} ${pts[0][1]}`;
+    for(let i=1;i<pts.length;i++){
+      const[x,y]=pts[i],[px,py]=pts[i-1];
+      const last=i===pts.length-1;
+      // trim end of this segment for the corner arc
+      let ex=x,ey=y;
+      if(!last){
+        const[nx,ny]=pts[i+1];
+        const r=Math.min(9,Math.abs(x-px)/2+4,Math.abs(y-py)/2+4,
+          Math.abs(nx-x)/2+4,Math.abs(ny-y)/2+4);
+        ex=x-Math.sign(x-px)*r;ey=y-Math.sign(y-py)*r;
+        var corner=[x,y,x+Math.sign(nx-x)*r,y+Math.sign(ny-y)*r];
+      }
+      if(x===px){ // vertical: bumps
+        const dir=Math.sign(ey-py)||1;
         const bs=(bumps[si]||[]).filter(b=>b.x===x&&
-          b.y>Math.min(py,y)+8&&b.y<Math.max(py,y)-8)
-          .sort((a,b)=>y>py?a.y-b.y:b.y-a.y);
-        const dir=y>py?1:-1;
+          b.y>Math.min(py,ey)+9&&b.y<Math.max(py,ey)-9)
+          .sort((a,b)=>dir>0?a.y-b.y:b.y-a.y);
         for(const b of bs){
-          dpath+=`L${x} ${b.y-dir*R}`+
-            `A${R} ${R} 0 0 ${dir>0?1:0} ${x} ${b.y+dir*R}`;}
-        dpath+=`L${x} ${y}`;
-      }else dpath+=`L${x} ${y}`;
+          dpath+=`L${x} ${b.y-dir*6}`+
+            `A6 6 0 0 ${dir>0?1:0} ${x} ${b.y+dir*6}`;}
+        dpath+=`L${ex} ${ey}`;
+      }else dpath+=`L${ex} ${ey}`;
+      if(!last)dpath+=`Q${corner[0]} ${corner[1]} `+
+        `${corner[2]} ${corner[3]}`;
     }
+    return dpath;
+  }
+  segs.forEach((sg,si)=>{
     const green=sg.kind==="perform"||sg.kind==="return";
-    mk("path",{d:dpath,fill:"none",
+    mk("path",{d:pathOf(sg,si),fill:"none",
       stroke:green?"#5b7f4e":"#7a3f14",
       "stroke-width":sg.kind==="fallthru"?1.6:1.3,
       "stroke-dasharray":sg.dashed?"6 4":
