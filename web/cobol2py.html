@@ -325,7 +325,7 @@ function drawFlow(d){
   const direct=e=>e.dst===e.src+1&&
     d.bubbles[e.src].para===d.bubbles[e.dst].para;
   // channel x per edge (lanes beside source column)
-  const laneUse={};
+  const laneUse={};const entryCount={};
   for(const e of edges){
     if(direct(e))continue;
     const sc=colOf[d.bubbles[e.src].para];
@@ -334,7 +334,14 @@ function drawFlow(d){
     const off=14+((laneUse[k]-1)%5)*16;
     e.lx=side==="R"?colX(sc)+W+off:colX(sc)-off;
     e.tcx=colX(colOf[d.bubbles[e.dst].para])+W/2;
+    (entryCount[e.dst]=entryCount[e.dst]||[]).push(e);
     e.band=rowOf[e.dst];
+  }
+  // spread converging entry points across the bubble top
+  for(const dst in entryCount){
+    const list=entryCount[dst];
+    list.forEach((e,k)=>{
+      e.tcx+=(k-(list.length-1)/2)*11;});
   }
   // interval-color horizontal runs within each entry band
   const bandLanes={};
