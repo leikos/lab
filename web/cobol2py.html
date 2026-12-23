@@ -189,11 +189,26 @@ def flow_json(code):
                     elif f in ('stop_run', 'goback',
                                'exit_program'):
                         end = True
+        # unconditional final transfer => no fall-thru out
+        transfer=False
+        if node and node.body and isinstance(
+                node.body[-1], ast.Return):
+            for sub in ast.walk(node.body[-1]):
+                if isinstance(sub, ast.Call) and isinstance(
+                        sub.func, ast.Name) and sub.func.id in (
+                        'exit_program','stop_run','goback',
+                        'go_to','altered_go_to','next_sentence'):
+                    # only if not nested inside a conditional
+                    # expression: final return is a plain list
+                    # or call in generated code
+                    transfer=True
         bubbles.append(dict(name=name, para=para(name),
-                            end=end))
+                            end=end, transfer=transfer))
     # fall-thru edges
     for i in range(len(order) - 1):
-        edges.append(dict(src=i, dst=i + 1, kind='fallthru'))
+        if not bubbles[i].get('transfer'):
+            edges.append(dict(src=i, dst=i + 1,
+                              kind='fallthru'))
     # reachability from entry (first bubble)
     seen, stack = set(), [0] if order else []
     adj = {}
