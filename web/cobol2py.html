@@ -366,23 +366,27 @@ function drawFlow(d){
   const direct=e=>e.dst===e.src+1&&
     d.bubbles[e.src].para===d.bubbles[e.dst].para;
   // channel x per edge (lanes beside source column)
-  const laneUse={};const entryCount={};
+  const entryCount={};const exitCount={};
   for(const e of edges){
     if(direct(e))continue;
     const sc=colOf[d.bubbles[e.src].para];
-    const side=e.dst>e.src?"R":"L";
-    const k=side+sc;laneUse[k]=(laneUse[k]||0)+1;
-    const off=14+((laneUse[k]-1)%5)*16;
-    e.lx=side==="R"?colX(sc)+W+off:colX(sc)-off;
+    e.side=e.dst>e.src?"R":"L";
+    e.gap=e.side==="R"?sc:sc-1;
+    e.lx=colX(Math.max(e.gap,0))+W+GX/2; // approx, refined below
+    (exitCount[e.src+e.side]=exitCount[e.src+e.side]||[])
+      .push(e);
     e.tcx=colX(colOf[d.bubbles[e.dst].para])+W/2;
     (entryCount[e.dst]=entryCount[e.dst]||[]).push(e);
     e.band=rowOf[e.dst];
   }
   // spread converging entry points across the bubble top
+  const directDst=new Set(edges.filter(direct)
+    .map(e=>e.dst));
   for(const dst in entryCount){
     const list=entryCount[dst];
+    const shift=directDst.has(+dst)?11:0;
     list.forEach((e,k)=>{
-      e.tcx+=(k-(list.length-1)/2)*11;});
+      e.tcx+=(k-(list.length-1)/2)*11+shift;});
   }
   // interval-color horizontal runs within each entry band
   const bandLanes={};
@@ -409,6 +413,40 @@ function drawFlow(d){
   for(let r=0;r<maxRow;r++){rowY.push(y);y+=H+gap(r+1);}
   const pos=d.bubbles.map((b,i)=>({
     x:colX(colOf[b.para]),y:rowY[rowOf[i]],c:colOf[b.para]}));
+  // fan exit points across the bubble side
+  for(const k in exitCount){
+    const list=exitCount[k];
+    list.forEach((e,i)=>{
+      e.scy=pos[e.src].y+H/2+(i-(list.length-1)/2)*6;});
+  }
+  for(const e of edges)if(!direct(e))
+    e.ay=pos[e.dst].y-9-e.lane*7;
+  // interval-color verticals within each inter-column gap:
+  // overlapping y-ranges get distinct x lanes, so intra-
+  // column and cross-column lines never overpaint
+  const byGap={};
+  for(const e of edges)if(!direct(e))
+    (byGap[e.gap]=byGap[e.gap]||[]).push(e);
+  for(const gap in byGap){
+    const list=byGap[gap].sort((a,b)=>
+      Math.min(a.scy,a.ay)-Math.min(b.scy,b.ay));
+    const laneEnd=[];
+    for(const e of list){
+      const lo=Math.min(e.scy,e.ay),hi=Math.max(e.scy,e.ay);
+      let placed=false;
+      for(let i=0;i<laneEnd.length;i++){
+        if(laneEnd[i]<lo-4){laneEnd[i]=hi;e.chan=i;
+          placed=true;break;}}
+      if(!placed){laneEnd.push(hi);e.chan=laneEnd.length-1;}
+    }
+    const g=+gap;
+    const avail=g<0?PAD-10:GX-18;
+    const spacing=Math.min(10,avail/Math.max(laneEnd.length,1));
+    for(const e of list){
+      e.lx=g<0?colX(0)-10-e.chan*spacing
+              :colX(g)+W+10+e.chan*spacing;
+    }
+  }
   const width=PAD*2+cols.length*(W+GX)-GX;
   const height=y-gap(maxRow)+PAD;
   const svg=$("flowSvg");
@@ -437,13 +475,13 @@ function drawFlow(d){
   const segs=[];
   for(const e of edges){
     const s=pos[e.src],t=pos[e.dst];
-    const scx=s.x+W/2,scy=s.y+H/2;
+    const scx=s.x+W/2;
     let pts;
     if(direct(e))pts=[[scx,s.y+H],[scx,t.y]];
     else{
-      const ay=t.y-9-e.lane*7;
-      const sx=e.dst>e.src?s.x+W:s.x;
-      pts=[[sx,scy],[e.lx,scy],[e.lx,ay],[e.tcx,ay],[e.tcx,t.y]];
+      const sx=e.side==="R"?s.x+W:s.x;
+      pts=[[sx,e.scy],[e.lx,e.scy],[e.lx,e.ay],
+           [e.tcx,e.ay],[e.tcx,t.y]];
     }
     segs.push({pts,kind:e.kind,dashed:e.dashed});
   }
