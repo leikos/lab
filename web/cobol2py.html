@@ -457,7 +457,7 @@ function drawFlow(d){
   const bumps={};
   for(const v of vert)for(const h of horiz){
     if(v.si===h.si)continue;
-    if(v.x>h.x1+5&&v.x<h.x2-5&&h.y>v.y1+10&&h.y<h.y2-10){
+    if(v.x>h.x1+5&&v.x<h.x2-5&&h.y>v.y1+9&&h.y<v.y2-9){
       (bumps[v.si]=bumps[v.si]||[]).push({x:v.x,y:h.y});}}
   // path with rounded corners + jump-over bumps on verticals
   function pathOf(sg,si){
@@ -479,9 +479,12 @@ function drawFlow(d){
         const bs=(bumps[si]||[]).filter(b=>b.x===x&&
           b.y>Math.min(py,ey)+9&&b.y<Math.max(py,ey)-9)
           .sort((a,b)=>dir>0?a.y-b.y:b.y-a.y);
+        let lastB=-1e9;
         for(const b of bs){
-          dpath+=`L${x} ${b.y-dir*6}`+
-            `A6 6 0 0 ${dir>0?1:0} ${x} ${b.y+dir*6}`;}
+          if(Math.abs(b.y-lastB)<15)continue;
+          lastB=b.y;
+          dpath+=`L${x} ${b.y-dir*7}`+
+            `A7 7 0 0 ${dir>0?1:0} ${x} ${b.y+dir*7}`;}
         dpath+=`L${ex} ${ey}`;
       }else dpath+=`L${ex} ${ey}`;
       if(!last)dpath+=`Q${corner[0]} ${corner[1]} `+
