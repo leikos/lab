@@ -231,21 +231,22 @@ $("fieldsBtn").onclick=()=>{
   if(lastFlow)drawFlow(lastFlow);
 };
 $("modal").onclick=e=>{if(e.target.id==="modal")$("modal").hidden=true;};
+// band colors only, no READ/R/W/WRITE words in the
+// bubble: the legend under the diagram names the colors
 const FIELD_SECTIONS=[
-  ["reads","READ","#e4ead3","#5b7f4e"],
-  ["read_writes","R/W","#f3e3c2","#8a6d1d"],
-  ["writes","WRITE","#f0d9c8","#a0522d"]];
-function wrapNames(label,names){
+  ["reads","#e4ead3"],
+  ["read_writes","#f3e3c2"],
+  ["writes","#f0d9c8"]];
+function wrapNames(names){
   // monospace 9.5px in a 215px bubble: ~34 chars/line,
-  // hanging indent under the section label
-  const prefix=label+"  ",budget=34,lines=[];
-  let cur=prefix;
+  // names flush left, full band width for names
+  const budget=34,lines=[];
+  let cur="";
   for(const name of names){
-    const piece=(cur.trim()===label?"":", ")+name;
-    if(cur.length+piece.length>budget&&
-        cur.trim()!==label){
+    const piece=(cur===""?"":", ")+name;
+    if(cur.length+piece.length>budget&&cur!==""){
       lines.push(cur);
-      cur=" ".repeat(prefix.length)+name;
+      cur=name;
     }else cur+=piece;
   }
   lines.push(cur);
@@ -255,8 +256,7 @@ function bubbleSections(b){
   if(!fieldsOpen||!Array.isArray(b.reads))return [];
   return FIELD_SECTIONS
     .filter(([k])=>b[k]&&b[k].length)
-    .map(([k,label,bg,fg])=>({label,bg,fg,
-      lines:wrapNames(label,b[k])}));
+    .map(([k,bg])=>({bg,lines:wrapNames(b[k])}));
 }
 function drawFlow(d){
   lastFlow=d;
