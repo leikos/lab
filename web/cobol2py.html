@@ -367,12 +367,14 @@ function drawFlow(d){
       x1:Math.min(a[0],b[0]),x2:Math.max(a[0],b[0])});
     if(a[0]===b[0]&&a[1]!==b[1])vert.push({si,x:a[0],
       y1:Math.min(a[1],b[1]),y2:Math.max(a[1],b[1])});}});
+  // jump arcs ride the horizontal line over verticals;
+  // verticals stay straight
   const bumps={};
   for(const v of vert)for(const h of horiz){
     if(v.si===h.si)continue;
-    if(v.x>h.x1+5&&v.x<h.x2-5&&h.y>v.y1+9&&h.y<v.y2-9){
-      (bumps[v.si]=bumps[v.si]||[]).push({x:v.x,y:h.y});}}
-  // path with rounded corners + jump-over bumps on verticals
+    if(v.x>h.x1+9&&v.x<h.x2-9&&h.y>v.y1+5&&h.y<v.y2-5){
+      (bumps[h.si]=bumps[h.si]||[]).push({x:v.x,y:h.y});}}
+  // path with rounded corners + jump arcs on horizontals
   function pathOf(sg,si){
     const pts=sg.pts;let dpath=`M${pts[0][0]} ${pts[0][1]}`;
     for(let i=1;i<pts.length;i++){
@@ -387,19 +389,22 @@ function drawFlow(d){
         ex=x-Math.sign(x-px)*r;ey=y-Math.sign(y-py)*r;
         var corner=[x,y,x+Math.sign(nx-x)*r,y+Math.sign(ny-y)*r];
       }
-      if(x===px){ // vertical: bumps
-        const dir=Math.sign(ey-py)||1;
-        const bs=(bumps[si]||[]).filter(b=>b.x===x&&
-          b.y>Math.min(py,ey)+9&&b.y<Math.max(py,ey)-9)
-          .sort((a,b)=>dir>0?a.y-b.y:b.y-a.y);
+      if(x===px){ // vertical: straight
+        dpath+=`L${ex} ${ey}`;
+      }else{ // horizontal: jump arcs over verticals
+        const dir=Math.sign(ex-px)||1;
+        const bs=(bumps[si]||[]).filter(b=>b.y===y&&
+          b.x>Math.min(px,ex)+9&&b.x<Math.max(px,ex)-9)
+          .sort((a,b)=>dir>0?a.x-b.x:b.x-a.x);
         let lastB=-1e9;
         for(const b of bs){
-          if(Math.abs(b.y-lastB)<15)continue;
-          lastB=b.y;
-          dpath+=`L${x} ${b.y-dir*7}`+
-            `A7 7 0 0 ${dir>0?1:0} ${x} ${b.y+dir*7}`;}
+          if(Math.abs(b.x-lastB)<15)continue;
+          lastB=b.x;
+          // semicircle bulging up, whichever way we travel
+          dpath+=`L${b.x-dir*7} ${y}`+
+            `A7 7 0 0 ${dir>0?1:0} ${b.x+dir*7} ${y}`;}
         dpath+=`L${ex} ${ey}`;
-      }else dpath+=`L${ex} ${ey}`;
+      }
       if(!last)dpath+=`Q${corner[0]} ${corner[1]} `+
         `${corner[2]} ${corner[3]}`;
     }
