@@ -242,12 +242,14 @@ function drawFlow(d){
   for(const e of edges){
     if(direct(e))continue;
     const sc=colOf[d.bubbles[e.src].para];
-    e.side=e.dst>e.src?"R":"L";
+    e.back=e.dst<=e.src; // under-left-top trial routing
+    e.side=e.back?"L":"R";
     e.gap=e.side==="R"?sc:sc-1;
     e.lx=colX(Math.max(e.gap,0))+W+GX/2; // approx, refined below
     (exitCount[e.src+e.side]=exitCount[e.src+e.side]||[])
       .push(e);
-    e.tcx=colX(colOf[d.bubbles[e.dst].para])+W/2;
+    e.dcol=colOf[d.bubbles[e.dst].para];
+    e.tcx=colX(e.dcol)+W/2;
     (entryCount[e.dst]=entryCount[e.dst]||[]).push(e);
     e.band=rowOf[e.dst];
   }
@@ -255,22 +257,33 @@ function drawFlow(d){
   const directDst=new Set(edges.filter(direct)
     .map(e=>e.dst));
   for(const dst in entryCount){
-    const list=entryCount[dst];
-    const shift=directDst.has(+dst)?11:0;
+    // left-approach (back) entries take the left slots of
+    // the top face, right-approach the right slots; a
+    // direct fall-thru keeps the center, others shift out
+    const list=entryCount[dst].sort((a,b)=>
+      (b.back?1:0)-(a.back?1:0));
+    const hasDirect=directDst.has(+dst);
     list.forEach((e,k)=>{
-      e.tcx+=(k-(list.length-1)/2)*11+shift;});
+      e.tcx+=(k-(list.length-1)/2)*11+
+        (hasDirect?(e.back?-11:11):0);});
   }
   // interval-color horizontal runs within each entry band
   const bandLanes={};
   const byBand={};
   for(const e of edges)if(!direct(e))
     (byBand[e.band]=byBand[e.band]||[]).push(e);
+  // entry-run start x: back edges run rightward over the
+  // top from the target's left gutter, forward edges from
+  // their channel; shortest run gets the lowest lane, so
+  // same-side entries nest without crossing entry verticals
+  const entryX=e=>e.back?colX(e.dcol)-12:e.lx;
   for(const band in byBand){
     const list=byBand[band].sort((a,b)=>
-      Math.abs(a.tcx-a.lx)-Math.abs(b.tcx-b.lx));
+      Math.abs(a.tcx-entryX(a))-Math.abs(b.tcx-entryX(b)));
     const lanes=[];
     for(const e of list){
-      const a=Math.min(e.lx,e.tcx),b=Math.max(e.lx,e.tcx);
+      const a=Math.min(entryX(e),e.tcx),
+        b=Math.max(entryX(e),e.tcx);
       let placed=false;
       for(let i=0;i<lanes.length;i++){
         if(lanes[i].every(([x,y])=>b<x-6||a>y+6)){
@@ -279,8 +292,31 @@ function drawFlow(d){
     }
     bandLanes[band]=lanes.length;
   }
+  // interval-color back-edge under-runs within each target
+  // row: the leftward run below the target bubble
+  const underLanes={};const byUnder={};
+  for(const e of edges)if(!direct(e)&&e.back)
+    (byUnder[e.band]=byUnder[e.band]||[]).push(e);
+  for(const band in byUnder){
+    const list=byUnder[band].sort((a,b)=>
+      Math.abs(a.lx-entryX(a))-Math.abs(b.lx-entryX(b)));
+    const lanes=[];
+    for(const e of list){
+      const a=Math.min(e.lx,entryX(e)),
+        b=Math.max(e.lx,entryX(e));
+      let placed=false;
+      for(let i=0;i<lanes.length;i++){
+        if(lanes[i].every(([x,y])=>b<x-6||a>y+6)){
+          lanes[i].push([a,b]);e.ulane=i;placed=true;break;}}
+      if(!placed){lanes.push([[a,b]]);e.ulane=lanes.length-1;}
+    }
+    underLanes[band]=lanes.length;
+  }
   // row Y positions: gap above each row fits its entry band
-  const gap=r=>Math.max(28,(bandLanes[r]||0)*7+16);
+  // plus the under-runs of the row above it
+  const depth=n=>n?13+(n-1)*7:0;
+  const gap=r=>Math.max(28,(bandLanes[r]||0)*7+16,
+    depth(bandLanes[r]||0)+depth(underLanes[r-1]||0)+6);
   const rowY=[];let y=PAD+gap(0);
   for(let r=0;r<maxRow;r++){rowY.push(y);y+=H+gap(r+1);}
   const pos=d.bubbles.map((b,i)=>({
@@ -291,33 +327,51 @@ function drawFlow(d){
     list.forEach((e,i)=>{
       e.scy=pos[e.src].y+H/2+(i-(list.length-1)/2)*6;});
   }
-  for(const e of edges)if(!direct(e))
+  for(const e of edges)if(!direct(e)){
     e.ay=pos[e.dst].y-9-e.lane*7;
+    if(e.back)e.uy=pos[e.dst].y+H+9+e.ulane*7;
+  }
   // interval-color verticals within each inter-column gap:
   // overlapping y-ranges get distinct x lanes, so intra-
-  // column and cross-column lines never overpaint
+  // column and cross-column lines never overpaint. Two
+  // families share a gap, separated by direction: channel
+  // verticals take lanes from the gap's left edge, back-
+  // edge up-legs (climbing the target's left side) take
+  // lanes from its right edge, hugging the target column.
   const byGap={};
-  for(const e of edges)if(!direct(e))
-    (byGap[e.gap]=byGap[e.gap]||[]).push(e);
+  const addVert=(gap,item)=>
+    (byGap[gap]=byGap[gap]||[]).push(item);
+  for(const e of edges)if(!direct(e)){
+    const endY=e.back?e.uy:e.ay;
+    addVert(e.gap,{e,up:false,
+      lo:Math.min(e.scy,endY),hi:Math.max(e.scy,endY)});
+    if(e.back)addVert(e.dcol-1,{e,up:true,lo:e.ay,hi:e.uy});
+  }
   for(const gap in byGap){
-    const list=byGap[gap].sort((a,b)=>
-      Math.min(a.scy,a.ay)-Math.min(b.scy,b.ay));
-    const laneEnd=[];
-    for(const e of list){
-      const lo=Math.min(e.scy,e.ay),hi=Math.max(e.scy,e.ay);
-      let placed=false;
-      for(let i=0;i<laneEnd.length;i++){
-        if(laneEnd[i]<lo-4){laneEnd[i]=hi;e.chan=i;
-          placed=true;break;}}
-      if(!placed){laneEnd.push(hi);e.chan=laneEnd.length-1;}
-    }
     const g=+gap;
-    const avail=g<0?PAD-10:GX-18;
-    const spacing=Math.min(10,avail/Math.max(laneEnd.length,1));
-    for(const e of list){
-      e.lx=g<0?colX(0)-10-e.chan*spacing
-              :colX(g)+W+10+e.chan*spacing;
+    const fams={false:[],true:[]};
+    for(const fam of[false,true]){
+      const list=byGap[gap].filter(v=>v.up===fam)
+        .sort((a,b)=>a.lo-b.lo);
+      const laneEnd=[];
+      for(const v of list){
+        let placed=false;
+        for(let i=0;i<laneEnd.length;i++){
+          if(laneEnd[i]<v.lo-4){laneEnd[i]=v.hi;v.chan=i;
+            placed=true;break;}}
+        if(!placed){laneEnd.push(v.hi);v.chan=laneEnd.length-1;}
+      }
+      fams[fam]={list,lanes:laneEnd.length};
     }
+    const leftEdge=g<0?0:colX(g)+W;
+    const rightEdge=colX(g+1);
+    const total=fams[false].lanes+fams[true].lanes;
+    const spacing=Math.min(10,
+      (rightEdge-leftEdge-20)/Math.max(total,1));
+    for(const v of fams[false].list)
+      v.e.lx=leftEdge+10+v.chan*spacing;
+    for(const v of fams[true].list)
+      v.e.gx=rightEdge-10-v.chan*spacing;
   }
   const width=PAD*2+cols.length*(W+GX)-GX;
   const height=y-gap(maxRow)+PAD;
@@ -351,9 +405,15 @@ function drawFlow(d){
     const scx=s.x+W/2;
     let pts;
     if(direct(e))pts=[[scx,s.y+H],[scx,t.y]];
-    else{
-      const sx=e.side==="R"?s.x+W:s.x;
-      pts=[[sx,e.scy],[e.lx,e.scy],[e.lx,e.ay],
+    else if(e.back){
+      // clockwise back-edge: under the target, up its
+      // left side, rightward over the top, down into
+      // the top face (under-left-top)
+      pts=[[s.x,e.scy],[e.lx,e.scy],[e.lx,e.uy],
+           [e.gx,e.uy],[e.gx,e.ay],[e.tcx,e.ay],
+           [e.tcx,t.y]];
+    }else{
+      pts=[[s.x+W,e.scy],[e.lx,e.scy],[e.lx,e.ay],
            [e.tcx,e.ay],[e.tcx,t.y]];
     }
     segs.push({pts,kind:e.kind,dashed:e.dashed,
