@@ -93,11 +93,13 @@ Nothing is uploaded.</p>
 </main>
 <div id="modal" hidden><div id="modalBox">
 <div id="modalHead"><b id="modalTitle">Flow diagram</b>
-<button id="modalClose">Close</button></div>
+<span><button id="fieldsBtn" hidden>Fields &#9656;</button>
+<button id="modalClose">Close</button></span></div>
 <div id="flowScroll"><svg id="flowSvg"></svg></div>
 <div id="flowLegend">solid: fall-thru / go to / next sentence ·
 green: perform · dotted green: perform return ·
-dashed: alter · click an arrow to highlight it</div>
+dashed: alter · click an arrow to highlight it<span
+id="fieldLegend"></span></div>
 </div></div>
 <script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script>
@@ -219,9 +221,61 @@ $("flowBtn").onclick=()=>{
   $("modal").hidden=false;
 };
 $("modalClose").onclick=()=>$("modal").hidden=true;
+// phase 2: one global toggle expands/collapses the
+// read / read-write / write sections of ALL bubbles
+// together; initially collapsed, so the phase-1 look
+// is unchanged until asked
+let fieldsOpen=false,lastFlow=null;
+$("fieldsBtn").onclick=()=>{
+  fieldsOpen=!fieldsOpen;
+  if(lastFlow)drawFlow(lastFlow);
+};
 $("modal").onclick=e=>{if(e.target.id==="modal")$("modal").hidden=true;};
+const FIELD_SECTIONS=[
+  ["reads","READ","#e4ead3","#5b7f4e"],
+  ["read_writes","R/W","#f3e3c2","#8a6d1d"],
+  ["writes","WRITE","#f0d9c8","#a0522d"]];
+function wrapNames(label,names){
+  // monospace 9.5px in a 215px bubble: ~34 chars/line,
+  // hanging indent under the section label
+  const prefix=label+"  ",budget=34,lines=[];
+  let cur=prefix;
+  for(const name of names){
+    const piece=(cur.trim()===label?"":", ")+name;
+    if(cur.length+piece.length>budget&&
+        cur.trim()!==label){
+      lines.push(cur);
+      cur=" ".repeat(prefix.length)+name;
+    }else cur+=piece;
+  }
+  lines.push(cur);
+  return lines;
+}
+function bubbleSections(b){
+  if(!fieldsOpen||!Array.isArray(b.reads))return [];
+  return FIELD_SECTIONS
+    .filter(([k])=>b[k]&&b[k].length)
+    .map(([k,label,bg,fg])=>({label,bg,fg,
+      lines:wrapNames(label,b[k])}));
+}
 function drawFlow(d){
+  lastFlow=d;
+  const hasFields=d.bubbles.some(b=>Array.isArray(b.reads));
+  // old bundle metadata has no field keys: no toggle,
+  // no sections, phase-1 rendering untouched
+  $("fieldsBtn").hidden=!hasFields;
+  $("fieldsBtn").textContent=
+    fieldsOpen?"Fields \u25be":"Fields \u25b8";
+  $("fieldLegend").textContent=hasFields&&fieldsOpen?
+    " · fields: sage read · amber read/write"+
+    " · terracotta write":"";
   const W=215,H=36,GX=105,PAD=46;
+  const bubH=d.bubbles.map(b=>{
+    const secs=bubbleSections(b);
+    if(!secs.length)return H;
+    return 32+secs.reduce((sum,sec)=>
+      sum+sec.lines.length*11.5+5,0)+4;
+  });
   const cols=[];const colOf={};const rowOf=[];
   const counts={};
   d.bubbles.forEach(b=>{
@@ -317,19 +371,25 @@ function drawFlow(d){
   const depth=n=>n?13+(n-1)*7:0;
   const gap=r=>Math.max(28,(bandLanes[r]||0)*7+16,
     depth(bandLanes[r]||0)+depth(underLanes[r-1]||0)+6);
+  const rowH=[];
+  for(let r=0;r<maxRow;r++)rowH.push(H);
+  d.bubbles.forEach((b,i)=>{
+    rowH[rowOf[i]]=Math.max(rowH[rowOf[i]],bubH[i]);});
   const rowY=[];let y=PAD+gap(0);
-  for(let r=0;r<maxRow;r++){rowY.push(y);y+=H+gap(r+1);}
+  for(let r=0;r<maxRow;r++){rowY.push(y);
+    y+=rowH[r]+gap(r+1);}
   const pos=d.bubbles.map((b,i)=>({
-    x:colX(colOf[b.para]),y:rowY[rowOf[i]],c:colOf[b.para]}));
+    x:colX(colOf[b.para]),y:rowY[rowOf[i]],
+    h:bubH[i],c:colOf[b.para]}));
   // fan exit points across the bubble side
   for(const k in exitCount){
     const list=exitCount[k];
     list.forEach((e,i)=>{
-      e.scy=pos[e.src].y+H/2+(i-(list.length-1)/2)*6;});
+      e.scy=pos[e.src].y+18+(i-(list.length-1)/2)*6;});
   }
   for(const e of edges)if(!direct(e)){
     e.ay=pos[e.dst].y-9-e.lane*7;
-    if(e.back)e.uy=pos[e.dst].y+H+9+e.ulane*7;
+    if(e.back)e.uy=pos[e.dst].y+pos[e.dst].h+9+e.ulane*7;
   }
   // interval-color verticals within each inter-column gap:
   // overlapping y-ranges get distinct x lanes, so intra-
@@ -404,7 +464,7 @@ function drawFlow(d){
     const s=pos[e.src],t=pos[e.dst];
     const scx=s.x+W/2;
     let pts;
-    if(direct(e))pts=[[scx,s.y+H],[scx,t.y]];
+    if(direct(e))pts=[[scx,s.y+s.h],[scx,t.y]];
     else if(e.back){
       // clockwise back-edge: under the target, up its
       // left side, rightward over the top, down into
@@ -524,17 +584,43 @@ function drawFlow(d){
   svg.onclick=()=>setHighlight(-1);
   d.bubbles.forEach((b,i)=>{
     const p=pos[i];
-    mk("rect",{x:p.x,y:p.y,width:W,height:H,rx:17,
+    const secs=bubbleSections(b);
+    const rect=mk("rect",{x:p.x,y:p.y,width:W,height:p.h,
+      rx:17,
       fill:b.reachable?"#fffaf0":"#e3ddcf",
       stroke:b.start?"#5b7f4e":b.end?"#b5651d":"#8a9a5b",
       "stroke-width":(b.start||b.end)?3.2:1.4,
       opacity:b.reachable?1:.55});
-    const t=mk("text",{x:p.x+W/2,y:p.y+H/2+4,
+    if(Array.isArray(b.reads)){
+      const title=document.createElementNS(NS,"title");
+      title.textContent=b.name+": R "+b.reads.length+
+        " · R/W "+b.read_writes.length+
+        " · W "+b.writes.length;
+      rect.appendChild(title);
+    }
+    const t=mk("text",{x:p.x+W/2,
+      y:secs.length?p.y+19:p.y+H/2+4,
       "text-anchor":"middle","font-size":11.5,
       fill:b.reachable?"#2e3b2a":"#8a8578",
       "font-family":"ui-monospace,Menlo,monospace"});
     t.textContent=b.name+(b.start?"  ▶ start":"")+
       (b.end?"  ■ end":"");
+    let by=p.y+26;
+    for(const sec of secs){
+      const bandH=sec.lines.length*11.5+5;
+      mk("rect",{x:p.x+5,y:by,width:W-10,height:bandH,
+        rx:6,fill:sec.bg,
+        opacity:b.reachable?1:.55});
+      sec.lines.forEach((line,li)=>{
+        const lt=mk("text",{x:p.x+10,
+          y:by+12+li*11.5,"font-size":9.5,
+          fill:"#2e3b2a",
+          "font-family":"ui-monospace,Menlo,monospace",
+          "xml:space":"preserve"});
+        lt.textContent=line;
+      });
+      by+=bandH;
+    }
   });
 }
 $("dl").onclick=()=>{
