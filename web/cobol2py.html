@@ -709,20 +709,38 @@ function drawFlow(d){
   const bubbleRects=pos.map(p=>({x:p.x,y:p.y,w:W,h:p.h}));
   const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&
     a.y<b.y+b.h&&b.y<a.y+a.h;
-  function pillSpot(sg,w,h,frac){
-    // midpoint of the longest segment, shifted along it
-    // and across it until clear of bubbles/other pills
+  function longestSeg(sg){
     let best=null,bestLen=-1;
     for(let i=0;i<sg.pts.length-1;i++){
       const[a,b]=[sg.pts[i],sg.pts[i+1]];
       const len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
       if(len>bestLen){bestLen=len;best=[a,b];}
     }
-    const[a,b]=best;
+    return best;
+  }
+  function pillSpot(sg,w,h,frac){
+    // midpoint of the longest segment, shifted along it
+    // and across it until clear of bubbles/other pills
+    const[a,b]=longestSeg(sg);
     const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]);
-    for(const along of[0,-24,24,-48,48,-76,76,
-        -110,110,-150,150,-200,200])
-    for(const across of[0,-16,16,-30,30,-46,46]){
+    // first pass: original grid, so pills that already
+    // placed clean keep their spots. Second pass: wider,
+    // finer grid for tall vertical pills that need the
+    // full channel width / more travel along the segment.
+    const grids=[
+      [[0,-24,24,-48,48,-76,76,-110,110,-150,150,-200,200],
+       [0,-16,16,-30,30,-46,46]],
+      [[0,-12,12,-36,36,-62,62,-92,92,-130,130,-175,175,
+        -230,230,-300,300,-380,380],
+       [0,-8,8,-24,24,-38,38,-54,54,-70,70,-86,86]]];
+    const segLen=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+    for(const[gi,[alongs,acrosses]]of grids.entries())
+    for(const along of alongs){
+      // second pass: keep the center near the segment
+      // span so the pill does not wander off its line
+      if(gi&& (frac*segLen+along<-40||
+          frac*segLen+along>segLen+40))continue;
+    for(const across of acrosses){
       const cx=a[0]+(b[0]-a[0])*frac+dx*along+dy*across;
       const cy=a[1]+(b[1]-a[1])*frac+dy*along+dx*across;
       const r={x:cx-w/2,y:cy-h/2,w,h};
@@ -730,23 +748,41 @@ function drawFlow(d){
       if(bubbleRects.some(br=>overlaps(r,br)))continue;
       if(pillRects.some(pr=>overlaps(r,pr)))continue;
       return r;
-    }
+    }}
     const cx=a[0]+(b[0]-a[0])*frac,cy=a[1]+(b[1]-a[1])*frac;
     return{x:cx-w/2,y:cy-h/2,w,h,clash:true};
   }
   function drawPill(sg,text,cls,frac){
-    const w=text.length*5.4+12,h=15;
-    const r=pillSpot(sg,w,h,frac);
+    const tw=text.length*5.4+12,h=15;
+    // vertical gate pill on a vertical segment: bbox
+    // dims swap (narrow, tall) and the text rotates
+    // -90 degrees around the pill center, reading
+    // bottom-to-top. Index pills stay horizontal.
+    const[a,b]=longestSeg(sg);
+    let vert=cls==="gate"&&a[0]===b[0];
+    let w=vert?h:tw,ph=vert?tw:h;
+    let r=pillSpot(sg,w,ph,frac);
+    if(vert&&r.clash){
+      // tall pill fits nowhere clear (e.g. segment runs
+      // through the bubble column): fall back to the
+      // horizontal pill rather than overlap a bubble
+      const r2=pillSpot(sg,tw,h,frac);
+      if(!r2.clash){vert=false;w=tw;ph=h;r=r2;}
+    }
     pillRects.push(r);
-    mk("rect",{x:r.x,y:r.y,width:w,height:h,rx:7.5,
+    mk("rect",{x:r.x,y:r.y,width:w,height:ph,rx:7.5,
       fill:"#fffaf0",stroke:cls==="index"?"#b5651d":"#8a9a5b",
       "stroke-width":1,"pointer-events":"none",
-      class:"pill "+cls+(r.clash?" clash":"")});
-    const t=mk("text",{x:r.x+w/2,y:r.y+h/2+3.2,
+      class:"pill "+cls+(vert?" vert":"")+
+        (r.clash?" clash":"")});
+    const cx=r.x+w/2,cy=r.y+ph/2;
+    const t=mk("text",{x:cx,y:cy+3.2,
       "text-anchor":"middle","font-size":9,
       fill:"#2e3b2a","pointer-events":"none",
       "font-family":"ui-monospace,Menlo,monospace",
-      class:"pillText "+cls});
+      class:"pillText "+cls+(vert?" vert":"")});
+    if(vert)t.setAttribute("transform",
+      "rotate(-90 "+cx+" "+cy+")");
     t.textContent=text;
   }
   segs.forEach(sg=>{
