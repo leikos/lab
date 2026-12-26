@@ -39,9 +39,31 @@ main{padding:14px 20px}
 .panel h2{margin:2px 0 8px;font-size:1rem;color:#23402e}
 #cblPanel{border-top:4px solid #b5651d}
 #pyPanel{border-top:4px solid #a3b18a}
-pre{margin:0;max-height:64vh;overflow:auto;
+pre{margin:0;
  font-family:ui-monospace,Menlo,Consolas,monospace;
  font-size:.78rem;line-height:1.45;white-space:pre}
+.codewrap{display:flex;max-height:64vh;overflow:auto}
+.gutter{position:sticky;left:0;flex:none;text-align:right;
+ padding-right:.6em;margin-right:.6em;color:#a39a7d;
+ background:#fffaf0;border-right:1px solid #e6d9b8;
+ user-select:none;-webkit-user-select:none}
+.code{flex:1}
+/* highlight.js tokens, site palette (soft on #fffaf0) */
+.hljs-keyword{color:#4a6b3a;font-weight:bold}
+.hljs-built_in{color:#7a5c14}
+.hljs-literal{color:#7a5c14;font-weight:bold}
+.hljs-string{color:#a0522d}
+.hljs-comment{color:#8a8578;font-style:italic}
+.hljs-number{color:#96600f}
+.hljs-title{color:#23402e;font-weight:bold}
+.hljs-section{color:#7a3f14;font-weight:bold}
+.hljs-name{color:#5b7f4e}
+.hljs-attr{color:#6b7f4e}
+.hljs-variable{color:#7a3f14}
+.hljs-symbol{color:#96600f}
+.hljs-meta{color:#8a6d1d;font-style:italic}
+.hljs-type{color:#4a6b3a}
+.hljs-operator{color:#7a5c14}
 #diags{margin-top:12px;font-size:.85rem;color:#7a3f14;
  white-space:pre-wrap}
 button{background:#5b7f4e;color:#fffaf0;border:0;
@@ -64,7 +86,8 @@ button:disabled{background:#b8a67e;cursor:default}
  #tree,.panel{flex:none;width:100%}
  #tree{max-height:none}
  #tree li{display:inline-block;margin-right:12px}
- pre{font-size:.7rem;max-height:52vh}
+ pre{font-size:.7rem}
+ .codewrap{max-height:52vh}
  header{padding:10px 14px}
 }
 </style>
@@ -84,10 +107,11 @@ Nothing is uploaded.</p>
 <div id="cols">
 <nav id="tree"><b>Files</b><ul id="treeRoot"></ul></nav>
 <section class="panel" id="cblPanel">
-<h2 id="cblTitle">COBOL</h2><pre id="cbl"></pre></section>
+<h2 id="cblTitle">COBOL</h2>
+<div class="codewrap"><pre class="gutter" id="cblGut" aria-hidden="true"></pre><pre class="code" id="cbl"></pre></div></section>
 <section class="panel" id="pyPanel">
 <h2>Python <button id="dl" disabled>Download .py</button> <button id="flowBtn" disabled>Show flow diagram</button></h2>
-<pre id="py"></pre></section>
+<div class="codewrap"><pre class="gutter" id="pyGut" aria-hidden="true"></pre><pre class="code" id="py"></pre></div></section>
 </div>
 <div id="diags"></div>
 </main>
@@ -106,6 +130,32 @@ id="fieldLegend"></span></div>
 "use strict";
 const $=id=>document.getElementById(id);
 let py=null,pyReady=null,current=null,pyText="";
+// line numbers + highlight.js coloring (CDN module below
+// sets window.hljs when loaded; until then, or if the CDN
+// fails, panels show plain text with numbers). Coloring
+// wraps spans around the exact text; copy stays clean and
+// the gutter is user-select:none.
+const panelText={};
+function renderCode(id,text,lang){
+  panelText[id]=[text,lang];
+  const lines=text.split("\n");
+  if(lines.length&&lines[lines.length-1]==="")lines.pop();
+  $(id+"Gut").textContent=
+    lines.map((_,i)=>i+1).join("\n");
+  const el=$(id);
+  if(window.hljs){
+    try{
+      el.innerHTML=window.hljs.highlight(text,
+        {language:lang}).value;
+      return;
+    }catch(e){/* fall through to plain */}
+  }
+  el.textContent=text;
+}
+window.rerenderPanels=()=>{
+  for(const id in panelText)
+    renderCode(id,panelText[id][0],panelText[id][1]);
+};
 function status(s){$("status").textContent=s;}
 async function initPy(){
   if(pyReady)return pyReady;
@@ -178,9 +228,10 @@ async function pick(name,link){
   const out=JSON.parse(py.runPython(
     "run_file("+JSON.stringify(name)+")"));
   $("cblTitle").textContent="COBOL — "+name;
-  $("cbl").textContent=out.source;
+  renderCode("cbl",out.source,"cobol");
   pyText=out.py||"";
-  $("py").textContent=pyText||"(no output — see diagnostics)";
+  renderCode("py",
+    pyText||"(no output — see diagnostics)","python");
   $("dl").disabled=!pyText;
   flowData=out.flow||null;
   $("flowBtn").disabled=!flowData;
@@ -632,6 +683,50 @@ $("dl").onclick=()=>{
   a.download=name;a.click();
   URL.revokeObjectURL(a.href);
 };
+</script>
+<script type="module">
+// highlight.js core + python from jsDelivr (pinned).
+// hljs ships no COBOL grammar, so register a small one
+// here. If the CDN fails, this module just never runs
+// and panels stay plain text with line numbers.
+import hljs from
+ "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/es/core.min.js";
+import python from
+ "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/es/languages/python.min.js";
+function cobolGrammar(hljs){
+  return {
+    name:"COBOL",aliases:["cbl"],case_insensitive:true,
+    keywords:{
+      keyword:
+       "accept access add advancing after all allocate allow alphabet alphanumeric also alter alternate and any are area arithmetic assign at author before binary blank block bottom by call cancel cd cf ch character characters class close cobol code code-set collating column comma common compute configuration contains content continue control controls converting copy corresponding count currency data date day debugging decimal-point declaratives delete depending descending destination detail display divide division down duplicate dynamic else end end-add end-call end-compute end-delete end-display end-divide end-evaluate end-if end-multiply end-perform end-read end-receive end-return end-rewrite end-search end-start end-string end-subtract end-unstring end-write entry environment equal error evaluate every exception exit extend external fd file file-control filler final first footing for from function generate giving go goto greater group heading identification if in index indexed indicate initial initialize input input-output inspect installation into invalid is just key label last leading left length less limit linage linkage local-storage lock memory merge message mode move multiple multiply native negative next no not number numeric object-computer occurs of off omitted on open optional or organization other output overflow packed-decimal padding page paragraph perform pf ph pic picture plus pointer position positive print printer procedure program program-id random read receive record records redefines reel reference relative release remainder rename renames replace replacing report reporting reports reserve return returning reversed rewrite rf rh right rounded run same sd search section security select sentence sequential set sign size sort sort-merge source source-computer special-names standard start status stop storage string subtract suppress symbolic table tallying tape test than then through thru time times to trailing type unstring until up upon usage use using value values varying when with working-storage write zero",
+      built_in:
+       "abs acos asin atan cos current-date date-of-integer date-to-yyyymmdd day-of-integer day-to-yyyyddd display-of e exception-file exception-location exception-statement exception-status exp exp10 factorial formatted-current-date formatted-date formatted-datetime formatted-time integer integer-of-date integer-of-day length log log10 lower-case max mean median midrange min mod national-of numval numval-c ord ord-max ord-min pi present-value random range rem reverse seconds-from-formatted-time seconds-past-midnight sign sin sqrt standard-deviation substitute sum tan test-date-yyyymmdd test-day-yyyyddd test-formatted-datetime trim upper-case variance when-compiled year-to-yyyy",
+      literal:
+       "zero zeros zeroes space spaces quote quotes high-value high-values low-value low-values null nulls true false"
+    },
+    contains:[
+      // fixed-format comment: * or / in column 7
+      {className:"comment",begin:"^.{6}[*/].*$"},
+      // floating comment
+      {className:"comment",begin:"\\*>.*$"},
+      {className:"section",
+       begin:"^\\s*[A-Za-z0-9-]+\\s+(DIVISION|SECTION)\\b[^.]*\\."},
+      {className:"string",variants:[
+        {begin:'"',end:'"',contains:[{begin:'""'}]},
+        {begin:"'",end:"'",contains:[{begin:"''"}]}
+      ]},
+      {className:"number",
+       begin:"\\b[0-9]+(\\.[0-9]+)?\\b"},
+      // paragraph/section name in area A ending with period
+      {className:"title",
+       begin:"^ {7}[A-Za-z0-9][A-Za-z0-9-]*\\.(?=\\s|$)"}
+    ]
+  };
+}
+hljs.registerLanguage("python",python);
+hljs.registerLanguage("cobol",cobolGrammar);
+window.hljs=hljs;
+if(window.rerenderPanels)window.rerenderPanels();
 </script>
 </body>
 </html>
