@@ -624,8 +624,36 @@ function drawFlow(d){
   // background to clear. Wide transparent hit paths make
   // thin lines clickable.
   let highlighted=-1;
+  const pillEls=segs.map(()=>[]); // filled by drawPill
   function setHighlight(si){
     highlighted=si;
+    // the highlighted arrow's gate/index pills highlight
+    // with it; other pills dim with their arrows
+    pillEls.forEach((pills,i)=>{
+      for(const p of pills){
+        if(si<0){
+          p.rect.setAttribute("stroke",
+            p.cls==="index"?"#b5651d":"#8a9a5b");
+          p.rect.setAttribute("stroke-width",1);
+          p.rect.setAttribute("fill","#fffaf0");
+          p.rect.setAttribute("opacity",1);
+          p.text.setAttribute("fill","#2e3b2a");
+          p.text.setAttribute("font-weight",400);
+          p.text.setAttribute("opacity",1);
+        }else if(i===si){
+          p.rect.setAttribute("stroke","#b03a1e");
+          p.rect.setAttribute("stroke-width",2.4);
+          p.rect.setAttribute("fill","#f6dfce");
+          p.rect.setAttribute("opacity",1);
+          p.text.setAttribute("fill","#b03a1e");
+          p.text.setAttribute("font-weight",700);
+          p.text.setAttribute("opacity",1);
+        }else{
+          p.rect.setAttribute("opacity",.22);
+          p.text.setAttribute("opacity",.22);
+        }
+      }
+    });
     pathEls.forEach((el,i)=>{
       const sg=segs[i];
       const green=sg.kind==="perform"||sg.kind==="return";
@@ -660,51 +688,14 @@ function drawFlow(d){
     return el;
   });
   svg.onclick=()=>setHighlight(-1);
-  d.bubbles.forEach((b,i)=>{
-    const p=pos[i];
-    const secs=bubbleSections(b);
-    const rect=mk("rect",{x:p.x,y:p.y,width:W,height:p.h,
-      rx:17,
-      fill:b.reachable?"#fffaf0":"#e3ddcf",
-      stroke:b.start?"#5b7f4e":b.end?"#b5651d":"#8a9a5b",
-      "stroke-width":(b.start||b.end)?3.2:1.4,
-      opacity:b.reachable?1:.55});
-    if(Array.isArray(b.reads)){
-      const title=document.createElementNS(NS,"title");
-      title.textContent=b.name+": R "+b.reads.length+
-        " · R/W "+b.read_writes.length+
-        " · W "+b.writes.length;
-      rect.appendChild(title);
-    }
-    const t=mk("text",{x:p.x+W/2,
-      y:secs.length?p.y+19:p.y+H/2+4,
-      "text-anchor":"middle","font-size":11.5,
-      fill:b.reachable?"#2e3b2a":"#8a8578",
-      "font-family":"ui-monospace,Menlo,monospace"});
-    t.textContent=b.name+(b.start?"  ▶ start":"")+
-      (b.end?"  ■ end":"");
-    let by=p.y+26;
-    for(const sec of secs){
-      const bandH=sec.lines.length*11.5+5;
-      mk("rect",{x:p.x+5,y:by,width:W-10,height:bandH,
-        rx:6,fill:sec.bg,
-        opacity:b.reachable?1:.55});
-      sec.lines.forEach((line,li)=>{
-        const lt=mk("text",{x:p.x+10,
-          y:by+12+li*11.5,"font-size":9.5,
-          fill:"#2e3b2a",
-          "font-family":"ui-monospace,Menlo,monospace",
-          "xml:space":"preserve"});
-        lt.textContent=line;
-      });
-      by+=bandH;
-    }
-  });
   // arrow pills: GO TO DEPENDING ON index (always) and
-  // gating condition (Gates toggle). Opaque pill above
-  // paths so jump arcs never strike through text;
-  // pointer-events none, hover/click ride the wide hit
-  // path whose tooltip carries the full gate text.
+  // gating condition (Gates toggle). Arrows draw OVER
+  // pills (gate and index alike): text covered by an
+  // arrow is easier to make out than an arrow covered
+  // by a pill. Pointer-events none, hover/click ride
+  // the wide hit path whose tooltip carries the full
+  // gate text. Pills draw before bubbles, paths are
+  // raised over pills, bubbles stay over paths.
   const pillRects=[];
   const bubbleRects=pos.map(p=>({x:p.x,y:p.y,w:W,h:p.h}));
   const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&
@@ -752,7 +743,7 @@ function drawFlow(d){
     const cx=a[0]+(b[0]-a[0])*frac,cy=a[1]+(b[1]-a[1])*frac;
     return{x:cx-w/2,y:cy-h/2,w,h,clash:true};
   }
-  function drawPill(sg,text,cls,frac){
+  function drawPill(sg,si,text,cls,frac){
     const tw=text.length*5.4+12,h=15;
     // vertical gate pill on a vertical segment: bbox
     // dims swap (narrow, tall) and the text rotates
@@ -770,7 +761,7 @@ function drawFlow(d){
       if(!r2.clash){vert=false;w=tw;ph=h;r=r2;}
     }
     pillRects.push(r);
-    mk("rect",{x:r.x,y:r.y,width:w,height:ph,rx:7.5,
+    const rect=mk("rect",{x:r.x,y:r.y,width:w,height:ph,rx:7.5,
       fill:"#fffaf0",stroke:cls==="index"?"#b5651d":"#8a9a5b",
       "stroke-width":1,"pointer-events":"none",
       class:"pill "+cls+(vert?" vert":"")+
@@ -784,9 +775,10 @@ function drawFlow(d){
     if(vert)t.setAttribute("transform",
       "rotate(-90 "+cx+" "+cy+")");
     t.textContent=text;
+    pillEls[si].push({rect,text:t,cls});
   }
-  segs.forEach(sg=>{
-    if(sg.index)drawPill(sg,sg.index,"index",0.5);
+  segs.forEach((sg,si)=>{
+    if(sg.index)drawPill(sg,si,sg.index,"index",0.5);
     if(gatesOpen&&sg.gates.some(g=>g!=="")){
       const real=sg.gates.filter(g=>g!=="");
       let text=real[0];
@@ -794,9 +786,52 @@ function drawFlow(d){
       if(text.length>28)text=text.slice(0,27)+"…";
       if(extra>0)text+=" +"+extra;
       if(sg.gates.includes(""))text+=" (or ungated)";
-      drawPill(sg,text,"gate",sg.index?0.72:0.5);
+      drawPill(sg,si,text,"gate",sg.index?0.72:0.5);
     }
   });
+  // arrows over pills (see pill comment above)
+  pathEls.forEach(el=>svg.appendChild(el));
+  d.bubbles.forEach((b,i)=>{
+    const p=pos[i];
+    const secs=bubbleSections(b);
+    const rect=mk("rect",{x:p.x,y:p.y,width:W,height:p.h,
+      rx:17,
+      fill:b.reachable?"#fffaf0":"#e3ddcf",
+      stroke:b.start?"#5b7f4e":b.end?"#b5651d":"#8a9a5b",
+      "stroke-width":(b.start||b.end)?3.2:1.4,
+      opacity:b.reachable?1:.55});
+    if(Array.isArray(b.reads)){
+      const title=document.createElementNS(NS,"title");
+      title.textContent=b.name+": R "+b.reads.length+
+        " · R/W "+b.read_writes.length+
+        " · W "+b.writes.length;
+      rect.appendChild(title);
+    }
+    const t=mk("text",{x:p.x+W/2,
+      y:secs.length?p.y+19:p.y+H/2+4,
+      "text-anchor":"middle","font-size":11.5,
+      fill:b.reachable?"#2e3b2a":"#8a8578",
+      "font-family":"ui-monospace,Menlo,monospace"});
+    t.textContent=b.name+(b.start?"  ▶ start":"")+
+      (b.end?"  ■ end":"");
+    let by=p.y+26;
+    for(const sec of secs){
+      const bandH=sec.lines.length*11.5+5;
+      mk("rect",{x:p.x+5,y:by,width:W-10,height:bandH,
+        rx:6,fill:sec.bg,
+        opacity:b.reachable?1:.55});
+      sec.lines.forEach((line,li)=>{
+        const lt=mk("text",{x:p.x+10,
+          y:by+12+li*11.5,"font-size":9.5,
+          fill:"#2e3b2a",
+          "font-family":"ui-monospace,Menlo,monospace",
+          "xml:space":"preserve"});
+        lt.textContent=line;
+      });
+      by+=bandH;
+    }
+  });
+
 }
 $("dl").onclick=()=>{
   const name=(current||"out").split("/").pop()
