@@ -118,12 +118,13 @@ Nothing is uploaded.</p>
 <div id="modal" hidden><div id="modalBox">
 <div id="modalHead"><b id="modalTitle">Flow diagram</b>
 <span><button id="fieldsBtn" hidden>Fields &#9656;</button>
+<button id="gatesBtn" hidden>Gates &#9656;</button>
 <button id="modalClose">Close</button></span></div>
 <div id="flowScroll"><svg id="flowSvg"></svg></div>
 <div id="flowLegend">solid: fall-thru / go to / next sentence ·
 green: perform · dotted green: perform return ·
 dashed: alter · click an arrow to highlight it<span
-id="fieldLegend"></span></div>
+id="fieldLegend"></span><span id="gateLegend"></span></div>
 </div></div>
 <script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script>
@@ -281,6 +282,13 @@ $("fieldsBtn").onclick=()=>{
   fieldsOpen=!fieldsOpen;
   if(lastFlow)drawFlow(lastFlow);
 };
+// gating-condition labels: one global toggle, default
+// off; GO TO DEPENDING ON index pills always draw
+let gatesOpen=false;
+$("gatesBtn").onclick=()=>{
+  gatesOpen=!gatesOpen;
+  if(lastFlow)drawFlow(lastFlow);
+};
 $("modal").onclick=e=>{if(e.target.id==="modal")$("modal").hidden=true;};
 // band colors only, no READ/R/W/WRITE words in the
 // bubble: the legend under the diagram names the colors
@@ -320,6 +328,19 @@ function drawFlow(d){
   $("fieldLegend").textContent=hasFields&&fieldsOpen?
     " · fields: sage read · amber read/write"+
     " · terracotta write":"";
+  const hasGates=d.edges.some(e=>
+    Array.isArray(e.gate)&&e.gate.some(g=>g!==""));
+  const hasLabels=d.edges.some(e=>e.label);
+  // old bundle metadata has no gate key: no toggle;
+  // index labels still draw when present
+  $("gatesBtn").hidden=!hasGates;
+  $("gatesBtn").textContent=
+    gatesOpen?"Gates \u25be":"Gates \u25b8";
+  $("gateLegend").textContent=
+    (hasLabels?
+      " · numbered pill: GO TO DEPENDING ON index":"")+
+    (hasGates&&gatesOpen?
+      " · pill: gating condition, hover for full":"");
   const W=215,H=36,GX=105,PAD=46;
   const bubH=d.bubbles.map(b=>{
     const secs=bubbleSections(b);
@@ -338,7 +359,7 @@ function drawFlow(d){
   // dedupe parallel edges
   const seen=new Set();const edges=[];
   for(const e of d.edges){
-    const k=e.src+">"+e.dst+":"+e.kind;
+    const k=e.src+">"+e.dst+":"+e.kind+":"+(e.label||"");
     if(seen.has(k))continue;seen.add(k);edges.push(e);}
   const direct=e=>e.dst===e.src+1&&
     d.bubbles[e.src].para===d.bubbles[e.dst].para;
@@ -527,9 +548,15 @@ function drawFlow(d){
       pts=[[s.x+W,e.scy],[e.lx,e.scy],[e.lx,e.ay],
            [e.tcx,e.ay],[e.tcx,t.y]];
     }
+    const gates=Array.isArray(e.gate)?e.gate:[];
     segs.push({pts,kind:e.kind,dashed:e.dashed,
+      index:e.label||null,gates,
       label:d.bubbles[e.src].name+" → "+
-        d.bubbles[e.dst].name+" ("+e.kind+")"});
+        d.bubbles[e.dst].name+" ("+e.kind+")"+
+        (e.label?" index "+e.label:"")+
+        (gates.some(g=>g!=="")?
+          "\ngate: "+gates.map(
+            g=>g===""?"(ungated)":g).join("\n  or "):"")});
   }
   const horiz=[],vert=[];
   segs.forEach((sg,si)=>{for(let i=0;i<sg.pts.length-1;i++){
@@ -671,6 +698,67 @@ function drawFlow(d){
         lt.textContent=line;
       });
       by+=bandH;
+    }
+  });
+  // arrow pills: GO TO DEPENDING ON index (always) and
+  // gating condition (Gates toggle). Opaque pill above
+  // paths so jump arcs never strike through text;
+  // pointer-events none, hover/click ride the wide hit
+  // path whose tooltip carries the full gate text.
+  const pillRects=[];
+  const bubbleRects=pos.map(p=>({x:p.x,y:p.y,w:W,h:p.h}));
+  const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&
+    a.y<b.y+b.h&&b.y<a.y+a.h;
+  function pillSpot(sg,w,h,frac){
+    // midpoint of the longest segment, shifted along it
+    // and across it until clear of bubbles/other pills
+    let best=null,bestLen=-1;
+    for(let i=0;i<sg.pts.length-1;i++){
+      const[a,b]=[sg.pts[i],sg.pts[i+1]];
+      const len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+      if(len>bestLen){bestLen=len;best=[a,b];}
+    }
+    const[a,b]=best;
+    const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]);
+    for(const along of[0,-24,24,-48,48,-76,76,
+        -110,110,-150,150,-200,200])
+    for(const across of[0,-16,16,-30,30,-46,46]){
+      const cx=a[0]+(b[0]-a[0])*frac+dx*along+dy*across;
+      const cy=a[1]+(b[1]-a[1])*frac+dy*along+dx*across;
+      const r={x:cx-w/2,y:cy-h/2,w,h};
+      if(r.x<2||r.y<2)continue;
+      if(bubbleRects.some(br=>overlaps(r,br)))continue;
+      if(pillRects.some(pr=>overlaps(r,pr)))continue;
+      return r;
+    }
+    const cx=a[0]+(b[0]-a[0])*frac,cy=a[1]+(b[1]-a[1])*frac;
+    return{x:cx-w/2,y:cy-h/2,w,h,clash:true};
+  }
+  function drawPill(sg,text,cls,frac){
+    const w=text.length*5.4+12,h=15;
+    const r=pillSpot(sg,w,h,frac);
+    pillRects.push(r);
+    mk("rect",{x:r.x,y:r.y,width:w,height:h,rx:7.5,
+      fill:"#fffaf0",stroke:cls==="index"?"#b5651d":"#8a9a5b",
+      "stroke-width":1,"pointer-events":"none",
+      class:"pill "+cls+(r.clash?" clash":"")});
+    const t=mk("text",{x:r.x+w/2,y:r.y+h/2+3.2,
+      "text-anchor":"middle","font-size":9,
+      fill:"#2e3b2a","pointer-events":"none",
+      "font-family":"ui-monospace,Menlo,monospace",
+      class:"pillText "+cls});
+    t.textContent=text;
+  }
+  segs.forEach(sg=>{
+    if(sg.index)drawPill(sg,sg.index,"index",0.5);
+    if(gatesOpen&&sg.gates.some(g=>g!=="")){
+      const real=sg.gates.filter(g=>g!=="");
+      let text=real[0];
+      const extra=real.length-1;
+      if(text.length>28)text=text.slice(0,27)+"…";
+      if(extra>0)text+=" +"+extra;
+      if(sg.gates.includes(""))text+=" (or ungated)";
+      drawPill(sg,text,"gate",sg.index?0.72:0.5);
     }
   });
 }
