@@ -802,28 +802,27 @@ function drawFlow(d){
     return best;
   }
   function pillSpot(sg,w,h,frac){
-    // midpoint of the longest segment, shifted along it
-    // and across it until clear of bubbles/other pills
+    // midpoint of the longest segment, shifted until
+    // clear of bubbles/other pills. Stay attached to
+    // the arrow: slide along the segment (center kept
+    // within its span) before stepping across it, and
+    // only then allow the center up to 16px past an
+    // end. The old along-first grid let pills wander
+    // across the channel or far past the segment end,
+    // floating orphaned beside/beyond their line.
     const[a,b]=longestSeg(sg);
     const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]);
-    // first pass: original grid, so pills that already
-    // placed clean keep their spots. Second pass: wider,
-    // finer grid for tall vertical pills that need the
-    // full channel width / more travel along the segment.
-    const grids=[
-      [[0,-24,24,-48,48,-76,76,-110,110,-150,150,-200,200],
-       [0,-16,16,-30,30,-46,46]],
-      [[0,-12,12,-36,36,-62,62,-92,92,-130,130,-175,175,
-        -230,230,-300,300,-380,380],
-       [0,-8,8,-24,24,-38,38,-54,54,-70,70,-86,86]]];
     const segLen=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
-    for(const[gi,[alongs,acrosses]]of grids.entries())
+    const alongs=[0,-12,12,-24,24,-36,36,-48,48,-62,62,
+      -76,76,-92,92,-110,110,-130,130,-150,150,-175,175,
+      -200,200,-230,230,-300,300,-380,380];
+    const acrosses=[0,-8,8,-16,16,-24,24,-30,30,-38,38,
+      -46,46,-54,54,-70,70,-86,86];
+    for(const across of acrosses)
+    for(const slack of[0,16])
     for(const along of alongs){
-      // second pass: keep the center near the segment
-      // span so the pill does not wander off its line
-      if(gi&& (frac*segLen+along<-40||
-          frac*segLen+along>segLen+40))continue;
-    for(const across of acrosses){
+      const t=frac*segLen+along;
+      if(t<-slack||t>segLen+slack)continue;
       const cx=a[0]+(b[0]-a[0])*frac+dx*along+dy*across;
       const cy=a[1]+(b[1]-a[1])*frac+dy*along+dx*across;
       const r={x:cx-w/2,y:cy-h/2,w,h};
@@ -831,7 +830,7 @@ function drawFlow(d){
       if(bubbleRects.some(br=>overlaps(r,br)))continue;
       if(pillRects.some(pr=>overlaps(r,pr)))continue;
       return r;
-    }}
+    }
     const cx=a[0]+(b[0]-a[0])*frac,cy=a[1]+(b[1]-a[1])*frac;
     return{x:cx-w/2,y:cy-h/2,w,h,clash:true};
   }
