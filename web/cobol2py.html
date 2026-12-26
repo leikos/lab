@@ -390,42 +390,99 @@ function drawFlow(d){
     (entryCount[e.dst]=entryCount[e.dst]||[]).push(e);
     e.band=rowOf[e.dst];
   }
-  // spread converging entry points across the bubble top
+  // entry-merge: arrows ending on the same destination
+  // with the same kind/style share the final approach --
+  // one entry-band lane and one drop into the bubble
+  // top, so their last horizontal runs overpaint into
+  // one line. Branch verticals/channels stay separate
+  // (trunk merging is a later step). Fall-thru and
+  // return never merge; kinds never merge across.
+  const mergeable=e=>e.kind!=="fallthru"&&
+    e.kind!=="return";
+  const units=[]; // {members,dst,back,mixed}
+  for(const dst in entryCount){
+    const groups={};
+    for(const e of entryCount[dst]){
+      e.grouped=false;
+      if(mergeable(e)){
+        const k=e.kind+"|"+(e.dashed?1:0);
+        (groups[k]=groups[k]||[]).push(e);
+      }
+    }
+    const dstUnits=[];
+    for(const e of entryCount[dst]){
+      const g=mergeable(e)&&
+        groups[e.kind+"|"+(e.dashed?1:0)];
+      if(g&&g.length>1){
+        if(g[0]!==e)continue; // unit added at first member
+        e.grouped=true;
+        g.forEach(m=>m.grouped=true);
+        dstUnits.push({members:g,dst:+dst});
+      }else dstUnits.push({members:[e],dst:+dst});
+    }
+    for(const u of dstUnits){
+      u.back=u.members.every(e=>e.back);
+      u.mixed=!u.back&&u.members.some(e=>e.back);
+      units.push(u);
+    }
+  }
+  // spread converging entry points across the bubble top,
+  // one slot per unit (a merged group takes one slot)
   const directDst=new Set(edges.filter(direct)
     .map(e=>e.dst));
-  for(const dst in entryCount){
+  const unitsByDst={};
+  for(const u of units)
+    (unitsByDst[u.dst]=unitsByDst[u.dst]||[]).push(u);
+  for(const dst in unitsByDst){
     // left-approach (back) entries take the left slots of
-    // the top face, right-approach the right slots; a
-    // direct fall-thru keeps the center, others shift out
-    const list=entryCount[dst].sort((a,b)=>
-      (b.back?1:0)-(a.back?1:0));
+    // the top face, right-approach the right slots, mixed
+    // groups between; a direct fall-thru keeps the
+    // center, others shift out
+    const rank=u=>u.back?0:u.mixed?1:2;
+    const list=unitsByDst[dst].sort((a,b)=>rank(a)-rank(b));
     const hasDirect=directDst.has(+dst);
-    list.forEach((e,k)=>{
-      e.tcx+=(k-(list.length-1)/2)*11+
-        (hasDirect?(e.back?-11:11):0);});
+    list.forEach((u,k)=>{
+      const tcx=colX(colOf[d.bubbles[+dst].para])+W/2+
+        (k-(list.length-1)/2)*11+
+        (hasDirect?(u.back?-11:11):0);
+      u.members.forEach(e=>e.tcx=tcx);});
   }
-  // interval-color horizontal runs within each entry band
+  // interval-color horizontal runs within each entry band;
+  // a merged group colors as one item spanning the union
+  // of its members' runs, so no other lane collides with
+  // any part of the shared final horizontal
   const bandLanes={};
   const byBand={};
-  for(const e of edges)if(!direct(e))
-    (byBand[e.band]=byBand[e.band]||[]).push(e);
+  for(const u of units)
+    (byBand[rowOf[u.dst]]=byBand[rowOf[u.dst]]||[]).push(u);
   // entry-run start x: back edges run rightward over the
   // top from the target's left gutter, forward edges from
   // their channel; shortest run gets the lowest lane, so
   // same-side entries nest without crossing entry verticals
   const entryX=e=>e.back?colX(e.dcol)-12:e.lx;
+  const runRange=u=>{
+    let a=Infinity,b=-Infinity;
+    for(const e of u.members){
+      a=Math.min(a,entryX(e),e.tcx);
+      b=Math.max(b,entryX(e),e.tcx);
+    }
+    return[a,b];
+  };
   for(const band in byBand){
-    const list=byBand[band].sort((a,b)=>
-      Math.abs(a.tcx-entryX(a))-Math.abs(b.tcx-entryX(b)));
+    const list=byBand[band]
+      .map(u=>({u,range:runRange(u)}))
+      .sort((p,q)=>(p.range[1]-p.range[0])-
+        (q.range[1]-q.range[0]));
     const lanes=[];
-    for(const e of list){
-      const a=Math.min(entryX(e),e.tcx),
-        b=Math.max(entryX(e),e.tcx);
+    for(const{u,range:[a,b]}of list){
       let placed=false;
       for(let i=0;i<lanes.length;i++){
         if(lanes[i].every(([x,y])=>b<x-6||a>y+6)){
-          lanes[i].push([a,b]);e.lane=i;placed=true;break;}}
-      if(!placed){lanes.push([[a,b]]);e.lane=lanes.length-1;}
+          lanes[i].push([a,b]);
+          u.members.forEach(e=>e.lane=i);
+          placed=true;break;}}
+      if(!placed){lanes.push([[a,b]]);
+        u.members.forEach(e=>e.lane=lanes.length-1);}
     }
     bandLanes[band]=lanes.length;
   }
@@ -579,6 +636,7 @@ function drawFlow(d){
     }
     const gates=Array.isArray(e.gate)?e.gate:[];
     segs.push({pts,kind:e.kind,dashed:e.dashed,
+      grouped:!!e.grouped,
       index:e.label||null,gates,
       label:d.bubbles[e.src].name+" → "+
         d.bubbles[e.dst].name+" ("+e.kind+")"+
@@ -730,8 +788,13 @@ function drawFlow(d){
   const overlaps=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&
     a.y<b.y+b.h&&b.y<a.y+a.h;
   function longestSeg(sg){
+    // merged arrows: pills ride a branch segment, not
+    // the shared final horizontal/drop (several edges
+    // overpaint there; a pill would be ambiguous)
+    const lim=sg.grouped&&sg.pts.length>3?
+      sg.pts.length-3:sg.pts.length-1;
     let best=null,bestLen=-1;
-    for(let i=0;i<sg.pts.length-1;i++){
+    for(let i=0;i<lim;i++){
       const[a,b]=[sg.pts[i],sg.pts[i+1]];
       const len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
       if(len>bestLen){bestLen=len;best=[a,b];}
