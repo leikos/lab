@@ -355,7 +355,6 @@ function drawFlow(d){
       cols.push(b.para);counts[b.para]=0;}
     rowOf.push(counts[b.para]++);});
   const maxRow=Math.max(...Object.values(counts));
-  const colX=c=>PAD+c*(W+GX);
   // dedupe parallel edges
   const seen=new Set();const edges=[];
   for(const e of d.edges){
@@ -363,6 +362,17 @@ function drawFlow(d){
     if(seen.has(k))continue;seen.add(k);edges.push(e);}
   const direct=e=>e.dst===e.src+1&&
     d.bubbles[e.src].para===d.bubbles[e.dst].para;
+  // layout pass with per-gap widths: vertical lane
+  // spacing is floored at 10px and a crowded gap
+  // grows (columns right of it shift) instead of
+  // compressing lanes. Iterate: wider gaps can move
+  // entry-band lanes, hence row heights, hence the
+  // vertical overlaps that set lane counts. Widths
+  // only grow, so this settles in a few passes.
+  function computeLayout(gapW,leftGut){
+  const colX=c=>{let x=leftGut;
+    for(let i=0;i<c;i++)x+=W+gapW[i];return x;};
+  const gapTotals={};
   // channel x per edge (lanes beside source column)
   const entryCount={};const exitCount={};
   for(const e of edges){
@@ -371,7 +381,8 @@ function drawFlow(d){
     e.back=e.dst<=e.src; // under-left-top trial routing
     e.side=e.back?"L":"R";
     e.gap=e.side==="R"?sc:sc-1;
-    e.lx=colX(Math.max(e.gap,0))+W+GX/2; // approx, refined below
+    e.lx=colX(Math.max(e.gap,0))+W+
+      (e.gap<0?leftGut:gapW[e.gap])/2; // approx, refined below
     (exitCount[e.src+e.side]=exitCount[e.src+e.side]||[])
       .push(e);
     e.dcol=colOf[d.bubbles[e.dst].para];
@@ -498,15 +509,33 @@ function drawFlow(d){
     const leftEdge=g<0?0:colX(g)+W;
     const rightEdge=colX(g+1);
     const total=fams[false].lanes+fams[true].lanes;
-    const spacing=Math.min(10,
-      (rightEdge-leftEdge-20)/Math.max(total,1));
+    gapTotals[g]=total;
+    const spacing=10; // floored: gap grows to fit
     for(const v of fams[false].list)
       v.e.lx=leftEdge+10+v.chan*spacing;
     for(const v of fams[true].list)
       v.e.gx=rightEdge-10-v.chan*spacing;
   }
-  const width=PAD*2+cols.length*(W+GX)-GX;
+  let width=colX(cols.length-1)+W+PAD;
+  const lastTotal=gapTotals[cols.length-1]||0;
+  if(lastTotal)width=Math.max(width,
+    colX(cols.length-1)+W+20+lastTotal*10);
   const height=y-gap(maxRow)+PAD;
+  return{colX,pos,width,height,gapTotals};
+  }
+  let gapW=cols.map(()=>GX),leftGut=PAD,layout=null;
+  for(let iter=0;iter<6;iter++){
+    layout=computeLayout(gapW,leftGut);
+    let grew=false;
+    for(const g in layout.gapTotals){
+      const need=layout.gapTotals[g]*10+20;
+      if(+g<0){if(need>leftGut){leftGut=need;grew=true;}}
+      else if(need>gapW[+g]){gapW[+g]=need;grew=true;}
+    }
+    if(!grew)break;
+  }
+  const colX=layout.colX,pos=layout.pos;
+  const width=layout.width,height=layout.height;
   const svg=$("flowSvg");
   svg.setAttribute("width",width);svg.setAttribute("height",height);
   svg.setAttribute("viewBox",`0 0 ${width} ${height}`);
@@ -570,7 +599,7 @@ function drawFlow(d){
   const bumps={};
   for(const v of vert)for(const h of horiz){
     if(v.si===h.si)continue;
-    if(v.x>h.x1+9&&v.x<h.x2-9&&h.y>v.y1+5&&h.y<v.y2-5){
+    if(v.x>h.x1+7&&v.x<h.x2-7&&h.y>v.y1+5&&h.y<v.y2-5){
       (bumps[h.si]=bumps[h.si]||[]).push({x:v.x,y:h.y});}}
   // path with rounded corners + jump arcs on horizontals
   function pathOf(sg,si){
@@ -592,15 +621,15 @@ function drawFlow(d){
       }else{ // horizontal: jump arcs over verticals
         const dir=Math.sign(ex-px)||1;
         const bs=(bumps[si]||[]).filter(b=>b.y===y&&
-          b.x>Math.min(px,ex)+9&&b.x<Math.max(px,ex)-9)
+          b.x>Math.min(px,ex)+7&&b.x<Math.max(px,ex)-7)
           .sort((a,b)=>dir>0?a.x-b.x:b.x-a.x);
         let lastB=-1e9;
         for(const b of bs){
-          if(Math.abs(b.x-lastB)<15)continue;
+          if(Math.abs(b.x-lastB)<11)continue;
           lastB=b.x;
           // semicircle bulging up, whichever way we travel
-          dpath+=`L${b.x-dir*7} ${y}`+
-            `A7 7 0 0 ${dir>0?1:0} ${b.x+dir*7} ${y}`;}
+          dpath+=`L${b.x-dir*5} ${y}`+
+            `A5 5 0 0 ${dir>0?1:0} ${b.x+dir*5} ${y}`;}
         dpath+=`L${ex} ${ey}`;
       }
       if(!last)dpath+=`Q${corner[0]} ${corner[1]} `+
