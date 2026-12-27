@@ -14,6 +14,13 @@
 -->
 <style>
 *{box-sizing:border-box}
+/* iOS Safari text autosizing inflates wide blocks
+   (the code pre, long lines) but not the narrow
+   gutter, disconnecting line numbers from code.
+   Lock adjustment off; gutter/code metrics below
+   are shared variables so they cannot drift. */
+html{-webkit-text-size-adjust:100%;
+ text-size-adjust:100%}
 body{background:#f3ecd9;color:#2e3b2a;margin:0;
  font-family:Georgia,'Times New Roman',serif}
 header{background:#a3b18a;color:#23402e;padding:14px 20px}
@@ -41,8 +48,13 @@ main{padding:14px 20px}
 #pyPanel{border-top:4px solid #a3b18a}
 pre{margin:0;
  font-family:ui-monospace,Menlo,Consolas,monospace;
- font-size:.78rem;line-height:1.45;white-space:pre}
-.codewrap{display:flex;max-height:64vh;overflow:auto}
+ white-space:pre}
+.codewrap{display:flex;max-height:64vh;overflow:auto;
+ --code-fs:.78rem;--code-lh:1.45}
+.codewrap pre{font-size:var(--code-fs);
+ line-height:var(--code-lh);
+ -webkit-text-size-adjust:100%;
+ text-size-adjust:100%}
 .gutter{position:sticky;left:0;flex:none;text-align:right;
  padding-right:.6em;margin-right:.6em;color:#a39a7d;
  background:#fffaf0;border-right:1px solid #e6d9b8;
@@ -86,7 +98,7 @@ button:disabled{background:#b8a67e;cursor:default}
  #tree,.panel{flex:none;width:100%}
  #tree{max-height:none}
  #tree li{display:inline-block;margin-right:12px}
- pre{font-size:.7rem}
+ .codewrap{--code-fs:.7rem}
  .codewrap{max-height:52vh}
  header{padding:10px 14px}
 }
