@@ -719,6 +719,27 @@ function drawFlow(d){
     title.textContent=sg.label;el.appendChild(title);
     return el;
   });
+  // coincident arrows: distinct edges with identical
+  // geometry (loop-entry perform + fall-thru into the
+  // next fragment, gated goto + fall-thru) draw as one
+  // line, so a click cannot tell them apart. They
+  // highlight together, pills included, and the
+  // pill-bearing edge draws/hits on top: its tooltip
+  // carries the gate, and the visible line matches the
+  // pill. Without this the later fall-thru hit path
+  // swallowed the click and the gate pill only dimmed.
+  const geomKey=sg=>sg.pts.map(pt=>pt.join(",")).join(" ");
+  const geomGroups={};
+  segs.forEach((sg,si)=>
+    (geomGroups[geomKey(sg)]||=[]).push(si));
+  const coincident=segs.map(sg=>geomGroups[geomKey(sg)]);
+  const pillBearing=sg=>!!sg.index||
+    sg.gates.some(g=>g!=="");
+  // draw/hit order: coincident non-pill edges first,
+  // everything else in segment order
+  const drawOrder=segs.map((sg,si)=>si).sort((a,b)=>
+    ((coincident[a].length>1&&!pillBearing(segs[a]))?0:1)-
+    ((coincident[b].length>1&&!pillBearing(segs[b]))?0:1));
   // click an arrow to highlight it; click again or the
   // background to clear. Wide transparent hit paths make
   // thin lines clickable.
@@ -726,6 +747,7 @@ function drawFlow(d){
   const pillEls=segs.map(()=>[]); // filled by drawPill
   function setHighlight(si){
     highlighted=si;
+    const hot=si<0?[]:coincident[si];
     // the highlighted arrow's gate/index pills highlight
     // with it; other pills dim with their arrows
     pillEls.forEach((pills,i)=>{
@@ -739,7 +761,7 @@ function drawFlow(d){
           p.text.setAttribute("fill","#2e3b2a");
           p.text.setAttribute("font-weight",400);
           p.text.setAttribute("opacity",1);
-        }else if(i===si){
+        }else if(hot.includes(i)){
           p.rect.setAttribute("stroke","#b03a1e");
           p.rect.setAttribute("stroke-width",2.4);
           p.rect.setAttribute("fill","#f6dfce");
@@ -763,7 +785,7 @@ function drawFlow(d){
         el.setAttribute("opacity",.85);
         el.setAttribute("marker-end",
           `url(#${green?"arrG":"arr"})`);
-      }else if(i===si){
+      }else if(hot.includes(i)){
         el.setAttribute("stroke","#b03a1e");
         el.setAttribute("stroke-width",3.6);
         el.setAttribute("opacity",1);
@@ -773,7 +795,7 @@ function drawFlow(d){
         el.setAttribute("opacity",.13);
       }
     });
-    hitEls.forEach(el=>svg.appendChild(el)); // hits stay top
+    raiseHits(); // hits stay top
   }
   const hitEls=segs.map((sg,si)=>{
     const el=mk("path",{d:pathOf(sg,si),fill:"none",
@@ -786,6 +808,9 @@ function drawFlow(d){
       setHighlight(highlighted===si?-1:si);});
     return el;
   });
+  function raiseHits(){
+    drawOrder.forEach(si=>svg.appendChild(hitEls[si]));
+  }
   svg.onclick=()=>setHighlight(-1);
   // arrow pills: GO TO DEPENDING ON index (always) and
   // gating condition (Gates toggle). Arrows draw OVER
@@ -892,8 +917,9 @@ function drawFlow(d){
       drawPill(sg,si,text,"gate",sg.index?0.72:0.5);
     }
   });
-  // arrows over pills (see pill comment above)
-  pathEls.forEach(el=>svg.appendChild(el));
+  // arrows over pills (see pill comment above);
+  // coincident pill-bearing arrow on top of its twin
+  drawOrder.forEach(si=>svg.appendChild(pathEls[si]));
   d.bubbles.forEach((b,i)=>{
     const p=pos[i];
     const secs=bubbleSections(b);
@@ -934,6 +960,7 @@ function drawFlow(d){
       by+=bandH;
     }
   });
+  raiseHits();
 
 }
 $("dl").onclick=()=>{
