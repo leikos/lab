@@ -142,7 +142,8 @@ id="fieldLegend"></span><span id="gateLegend"></span></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let py=null,pyReady=null,current=null,pyText="";
+let py=null,pyReady=null,current=null,pyText="",
+  pySourceName="";
 // line numbers + highlight.js coloring (CDN module below
 // sets window.hljs when loaded; until then, or if the CDN
 // fails, panels show plain text with numbers). Coloring
@@ -199,10 +200,12 @@ def run_file(rel):
     dirs=sorted({os.path.dirname(os.path.join(r,f))
         for r,_,fs in os.walk('/work') for f in fs})
     src=open(path,'rb').read()
-    r=translate(src,filename=os.path.basename(rel),
+    base=rel.replace('\\\\','/').split('/')[-1]
+    r=translate(src,filename=base,
                 include_dirs=dirs)
     return json.dumps({
       'source':src.decode('utf-8','replace'),
+      'source_name':getattr(r,'source_name',base),
       'py':r.text,
       'diags':[str(d) for d in r.diagnostics],
       'flow':json.dumps(r.flow) if r.flow else None})
@@ -243,9 +246,12 @@ async function pick(name,link){
   $("cblTitle").textContent="COBOL — "+name;
   renderCode("cbl",out.source,"cobol");
   pyText=out.py||"";
+  pySourceName=out.source_name||"";
   renderCode("py",
     pyText||"(no output — see diagnostics)","python");
   $("dl").disabled=!pyText;
+  $("dl").title="Download "+
+    downloadName(pySourceName||current);
   flowData=out.flow||null;
   $("flowBtn").disabled=!flowData;
   $("diags").textContent=out.diags.join("\n");
@@ -963,9 +969,34 @@ function drawFlow(d){
   raiseHits();
 
 }
+// The download is named after the original COBOL
+// file: basename (either separator), final
+// extension dropped, ".py" appended -- My-Prog.cbl
+// downloads as My-Prog.py, case kept. The stem is
+// sanitized for a filesystem: runs of characters
+// other than letters, digits, dot, hyphen, and
+// underscore become one hyphen ("My Prog (v2)" ->
+// "My-Prog-v2"), leading/trailing dots and hyphens
+// are trimmed, a Windows reserved stem (CON, AUX,
+// COM1, ...) gains a trailing underscore, and the
+// stem is capped at 100 characters. An unknown or
+// stem-less name (".cbl") falls back to out.py.
+function downloadName(name){
+  const base=String(name||"").split(/[\\/]/).pop()||"";
+  const dot=base.lastIndexOf(".");
+  let stem=dot>0?base.slice(0,dot):base;
+  if(/^\.[^.]+$/.test(base))stem="";
+  stem=stem.replace(/[^\p{L}\p{N}._-]+/gu,"-")
+    .replace(/^[-.]+|[-.]+$/g,"");
+  stem=[...stem].slice(0,100).join("")
+    .replace(/[-.]+$/,"");
+  if(!stem)return "out.py";
+  if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i
+      .test(stem))stem+="_";
+  return stem+".py";
+}
 $("dl").onclick=()=>{
-  const name=(current||"out").split("/").pop()
-    .replace(/\.[^.]*$/,"")+".py";
+  const name=downloadName(pySourceName||current);
   const a=document.createElement("a");
   a.href=URL.createObjectURL(
     new Blob([pyText],{type:"text/x-python"}));
