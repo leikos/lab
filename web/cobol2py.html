@@ -131,6 +131,7 @@ Nothing is uploaded.</p>
 <div id="modalHead"><b id="modalTitle">Flow diagram</b>
 <span><button id="fieldsBtn" hidden>Fields &#9656;</button>
 <button id="gatesBtn" hidden>Gates &#9656;</button>
+<button id="filesBtn" hidden>Files &#9656;</button>
 <button id="modalClose">Close</button></span></div>
 <div id="flowScroll"><svg id="flowSvg"></svg></div>
 <div id="flowLegend">solid: fall-thru / go to / next sentence ·
@@ -307,6 +308,38 @@ $("gatesBtn").onclick=()=>{
   gatesOpen=!gatesOpen;
   if(lastFlow)drawFlow(lastFlow);
 };
+// file badges: one global toggle, default off; chips
+// inside the bubble name the exact COBOL file and its
+// operations there (O open, R read, W write, C close)
+let filesOpen=false;
+$("filesBtn").onclick=()=>{
+  filesOpen=!filesOpen;
+  if(lastFlow)drawFlow(lastFlow);
+};
+const OP_LETTERS={OPEN:"O",READ:"R",WRITE:"W",
+  REWRITE:"RW",DELETE:"D",START:"S",CLOSE:"C",
+  RELEASE:"REL",RETURN:"RET",SORT:"SORT",
+  MERGE:"MERGE"};
+const FILE_COLORS={read:["#e4ead3","#8a9a5b"],
+  write:["#f0d9c8","#b5651d"],
+  both:["#f3e3c2","#b5651d"],
+  none:["#f3ecd9","#a39a7d"]};
+function badgeRows(b){
+  // pack chips into rows inside the 215px bubble;
+  // each chip: exact name + op letters
+  if(!filesOpen||!Array.isArray(b.files)||!b.files.length)
+    return [];
+  const rows=[];let row=[],used=0;
+  for(const f of b.files){
+    const text=f.name+" "+
+      f.ops.map(op=>OP_LETTERS[op]||op).join("/");
+    const w=text.length*5.4+12;
+    if(row.length&&used+4+w>205){rows.push(row);row=[];used=0;}
+    row.push({f,text,w});used+=w+4;
+  }
+  if(row.length)rows.push(row);
+  return rows;
+}
 $("modal").onclick=e=>{if(e.target.id==="modal")$("modal").hidden=true;};
 // band colors only, no READ/R/W/WRITE words in the
 // bubble: the legend under the diagram names the colors
@@ -354,6 +387,14 @@ function drawFlow(d){
   $("gatesBtn").hidden=!hasGates;
   $("gatesBtn").textContent=
     gatesOpen?"Gates \u25be":"Gates \u25b8";
+  const hasFiles=d.bubbles.some(b=>
+    Array.isArray(b.files)&&b.files.length);
+  $("filesBtn").hidden=!hasFiles;
+  $("filesBtn").textContent=
+    filesOpen?"Files \u25be":"Files \u25b8";
+  $("fileLegend").textContent=hasFiles&&filesOpen?
+    " \u00b7 file badge: sage read \u00b7 amber both"+
+    " \u00b7 terracotta write \u00b7 cream open/close":"";
   $("gateLegend").textContent=
     (hasLabels?
       " · numbered pill: GO TO DEPENDING ON index":"")+
@@ -362,9 +403,11 @@ function drawFlow(d){
   const W=215,H=36,GX=105,PAD=46;
   const bubH=d.bubbles.map(b=>{
     const secs=bubbleSections(b);
-    if(!secs.length)return H;
-    return 32+secs.reduce((sum,sec)=>
-      sum+sec.lines.length*11.5+5,0)+4;
+    const badges=badgeRows(b);
+    if(!secs.length&&!badges.length)return H;
+    return 32+badges.length*18+
+      secs.reduce((sum,sec)=>
+        sum+sec.lines.length*11.5+5,0)+4;
   });
   const cols=[];const colOf={};const rowOf=[];
   const counts={};
@@ -653,7 +696,7 @@ function drawFlow(d){
            [e.tcx,e.ay],[e.tcx,t.y]];
     }
     const gates=Array.isArray(e.gate)?e.gate:[];
-    segs.push({pts,kind:e.kind,dashed:e.dashed,
+    segs.push({pts,kind:e.kind,dashed:e.dashed,src:e.src,dst:e.dst,
       grouped:!!e.grouped,
       index:e.label||null,gates,
       label:d.bubbles[e.src].name+" → "+
@@ -751,6 +794,7 @@ function drawFlow(d){
   // thin lines clickable.
   let highlighted=-1;
   const pillEls=segs.map(()=>[]); // filled by drawPill
+  const badgeEls=d.bubbles.map(()=>[]); // file chips
   function setHighlight(si){
     highlighted=si;
     const hot=si<0?[]:coincident[si];
@@ -800,6 +844,17 @@ function drawFlow(d){
       }else{
         el.setAttribute("opacity",.13);
       }
+    });
+    // file badges dim with the diagram unless their
+    // bubble is an endpoint of the highlighted arrow
+    const hotBubbles=new Set();
+    hot.forEach(i=>{hotBubbles.add(segs[i].src);
+      hotBubbles.add(segs[i].dst);});
+    badgeEls.forEach((chips,i)=>{
+      const op=si<0||hotBubbles.has(i)?1:.22;
+      chips.forEach(ch=>{
+        ch.rect.setAttribute("opacity",op);
+        ch.text.setAttribute("opacity",op);});
     });
     raiseHits(); // hits stay top
   }
@@ -939,17 +994,45 @@ function drawFlow(d){
       const title=document.createElementNS(NS,"title");
       title.textContent=b.name+": R "+b.reads.length+
         " · R/W "+b.read_writes.length+
-        " · W "+b.writes.length;
+        " · W "+b.writes.length+
+        (Array.isArray(b.files)&&b.files.length?
+          "\nfiles: "+b.files.map(f=>
+            f.name+" ("+f.ops.join(", ")+")").join("; "):"");
       rect.appendChild(title);
     }
+    const badges=badgeRows(b);
     const t=mk("text",{x:p.x+W/2,
-      y:secs.length?p.y+19:p.y+H/2+4,
+      y:(secs.length||badges.length)?p.y+19:p.y+H/2+4,
       "text-anchor":"middle","font-size":11.5,
       fill:b.reachable?"#2e3b2a":"#8a8578",
       "font-family":"ui-monospace,Menlo,monospace"});
     t.textContent=b.name+(b.start?"  ▶ start":"")+
       (b.end?"  ■ end":"");
     let by=p.y+26;
+    for(const row of badges){
+      let bx=p.x+5;
+      for(const chip of row){
+        const[bg,border]=FILE_COLORS[chip.f.dir]||
+          FILE_COLORS.none;
+        const cr=mk("rect",{x:bx,y:by,width:chip.w,
+          height:15,rx:7.5,fill:bg,stroke:border,
+          "stroke-width":1,class:"fileBadge",
+          opacity:b.reachable?1:.55});
+        const title=document.createElementNS(NS,"title");
+        title.textContent=chip.f.name+": "+
+          chip.f.ops.join(", ");
+        cr.appendChild(title);
+        const ct=mk("text",{x:bx+chip.w/2,y:by+10.7,
+          "text-anchor":"middle","font-size":9,
+          fill:"#2e3b2a","pointer-events":"none",
+          "font-family":"ui-monospace,Menlo,monospace",
+          class:"fileBadgeText"});
+        ct.textContent=chip.text;
+        badgeEls[i].push({rect:cr,text:ct});
+        bx+=chip.w+4;
+      }
+      by+=18;
+    }
     for(const sec of secs){
       const bandH=sec.lines.length*11.5+5;
       mk("rect",{x:p.x+5,y:by,width:W-10,height:bandH,
