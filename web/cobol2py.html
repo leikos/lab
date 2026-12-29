@@ -92,6 +92,9 @@ button:disabled{background:#b8a67e;cursor:default}
 #flowScroll{overflow:auto;flex:1;background:#fffaf0;
  border:1px solid #d8c9a3;border-radius:8px}
 #flowLegend{font-size:.8rem;color:#7a3f14;margin-top:6px}
+/* badge abbreviations sit on their own legend line,
+   wrapping freely on narrow screens */
+#fileLegend{white-space:pre-line}
 @media(max-width:900px){
  main{padding:10px}
  #cols{flex-direction:column}
@@ -394,7 +397,11 @@ function drawFlow(d){
     filesOpen?"Files \u25be":"Files \u25b8";
   $("fileLegend").textContent=hasFiles&&filesOpen?
     " \u00b7 file badge: sage read \u00b7 amber both"+
-    " \u00b7 terracotta write \u00b7 cream open/close":"";
+    " \u00b7 terracotta write \u00b7 cream open/close"+
+    "\nO open \u00b7 R read \u00b7 W write"+
+    " \u00b7 RW rewrite \u00b7 D delete \u00b7 S start"+
+    " \u00b7 C close \u00b7 REL release"+
+    " \u00b7 RET return":"";
   $("gateLegend").textContent=
     (hasLabels?
       " · numbered pill: GO TO DEPENDING ON index":"")+
