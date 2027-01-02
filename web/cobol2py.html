@@ -24,7 +24,17 @@ html{-webkit-text-size-adjust:100%;
 body{background:#f3ecd9;color:#2e3b2a;margin:0;
  font-family:Georgia,'Times New Roman',serif}
 header{background:#a3b18a;color:#23402e;padding:14px 20px}
-header h1{margin:0;font-size:1.4rem}
+header h1{margin:0;font-size:1.4rem;
+ display:flex;align-items:center;gap:10px}
+/* ü monogram tile (concept 2): the sigil the
+   translator writes into generated names, in the
+   site palette -- deep green tile, cream ü, the
+   two dots picked out in terracotta. */
+.monogram{flex:none;width:34px;height:34px;
+ border-radius:8px;background:#23402e;
+ display:inline-flex;align-items:center;
+ justify-content:center}
+.monogram svg{width:24px;height:24px;display:block}
 header p{margin:4px 0 0;font-size:.9rem}
 main{padding:14px 20px}
 #drop{border:2px dashed #8a9a5b;border-radius:8px;
@@ -109,7 +119,13 @@ button:disabled{background:#b8a67e;cursor:default}
 </head>
 <body>
 <header>
-<h1>COBOL → Python</h1>
+<h1><span class="monogram" aria-hidden="true"><svg
+viewBox="0 0 24 24" role="img" aria-label="ü">
+<circle cx="8" cy="5.5" r="1.9" fill="#b5651d"/>
+<circle cx="16" cy="5.5" r="1.9" fill="#b5651d"/>
+<path d="M6 10v5a6 6 0 0 0 12 0v-5" fill="none"
+stroke="#f3ecd9" stroke-width="2.6"
+stroke-linecap="round"/></svg></span>COBOL → Python</h1>
 <p>Drop a zip of COBOL source; translation runs
 in your browser (cobol2py on Pyodide/WebAssembly).
 Nothing is uploaded.</p>
